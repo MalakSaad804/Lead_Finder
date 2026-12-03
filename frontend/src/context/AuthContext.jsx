@@ -3,24 +3,36 @@ import React, {
   createContext,
   useContext,
   useState,
-  useEffect
 } from "react";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem("leadFinderUser");
 
-    return savedUser ? JSON.parse(savedUser) : null;
+    if (!savedUser) return null;
+
+    try {
+      const parsedUser = JSON.parse(savedUser);
+
+      // Old saved users will automatically get the user role
+      return {
+        ...parsedUser,
+        role: parsedUser.role || "user",
+      };
+    } catch (error) {
+      localStorage.removeItem("leadFinderUser");
+      return null;
+    }
   });
 
   // Login
-  const login = (name) => {
+  const login = (name, role = "user") => {
     const userData = {
       name: name,
       email: "user@example.com",
+      role: role,
     };
 
     setUser(userData);

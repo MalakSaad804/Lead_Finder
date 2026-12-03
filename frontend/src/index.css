@@ -1,1 +1,42 @@
+
 @import "tailwindcss";
+
+/* ==============================
+   Lead Finder - Dark Blue Theme
+================================ */
+
+/* Country, City and Niche Dropdown */
+select {
+  accent-color: #071B49;
+  background-color: #ffffff;
+  color: #071B49;
+  border-color: #BFDBFE;
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+/* Dropdown Options */
+select option {
+  background-color: #ffffff;
+  color: #071B49;
+  padding: 10px;
+}
+
+/* Selected Option */
+select option:checked {
+  background-color: #071B49;
+  color: #ffffff;
+}
+
+/* Dropdown Hover and Focus */
+select:focus {
+  border-color: #071B49;
+  box-shadow: 0 0 0 2px #BFDBFE;
+}
+
+/* Dropdown Disabled */
+select:disabled {
+  background-color: #F1F5F9;
+  color: #9CA3AF;
+  cursor: not-allowed;
+}

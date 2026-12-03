@@ -1,138 +1,224 @@
-import React from 'react'
 
+import React, { useState } from "react";
+import StatCard from "../Components/StatCard";
+import ReusableTable from "../Components/ReusableTable";
+import ReusableModal from "../Components/ReusableModal";
 
 function Dashboard() {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const [recentLeads, setRecentLeads] = useState([
+    {
+      company: "Tech Solutions",
+      email: "contact@techsolutions.com",
+      country: "USA",
+      status: "Hot Lead",
+    },
+    {
+      company: "Global Marketing",
+      email: "info@globalmarketing.com",
+      country: "UK",
+      status: "New Lead",
+    },
+    {
+      company: "Digital Agency",
+      email: "hello@digitalagency.com",
+      country: "Pakistan",
+      status: "Qualified",
+    },
+    {
+      company: "Creative Studio",
+      email: "contact@creativestudio.com",
+      country: "Canada",
+      status: "New Lead",
+    },
+  ]);
+
+  const [formData, setFormData] = useState({
+    company: "",
+    email: "",
+    country: "",
+  });
+
   const stats = [
-    { title: "Total Leads", value: "1,250", change: "+12.5%", icon: "👥" },
-    { title: "Hot Leads", value: "320", change: "+8.2%", icon: "🔥" },
-    { title: "Countries", value: "25", change: "+5.4%", icon: "🌍" },
-    { title: "Conversions", value: "185", change: "+15.3%", icon: "📈" },
+    { title: "Total Leads", value: "1,250" },
+    { title: "Hot Leads", value: "320" },
+    { title: "Countries", value: "45" },
+    { title: "Conversion Rate", value: "75%" },
   ];
 
-  const activities = [
-    { name: "ABC Restaurant", type: "Restaurant", status: "Hot Lead" },
-    { name: "Tech Solutions", type: "Software House", status: "New Lead" },
-    { name: "City Hospital", type: "Hospital", status: "Contacted" },
-    { name: "Dream Properties", type: "Real Estate", status: "Hot Lead" },
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  const handleAddLead = (e) => {
+    e.preventDefault();
+
+    const newLead = {
+      ...formData,
+      status: "New Lead",
+    };
+
+    setRecentLeads([newLead, ...recentLeads]);
+
+    setFormData({
+      company: "",
+      email: "",
+      country: "",
+    });
+
+    setIsModalOpen(false);
+  };
+
+  const columns = [
+    { key: "company", label: "Company" },
+    { key: "email", label: "Email" },
+    { key: "country", label: "Country" },
+    {
+      key: "status",
+      label: "Status",
+      render: (lead) => (
+        <span
+          className={`px-3 py-1 rounded-full text-xs font-semibold ${
+            lead.status === "Hot Lead"
+              ? "bg-red-100 text-red-700"
+              : lead.status === "Qualified"
+              ? "bg-green-100 text-green-700"
+              : "bg-blue-100 text-[#071B49]"
+          }`}
+        >
+          {lead.status}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="min-h-screen space-y-7 bg-slate-50 p-4 md:p-7">
+    <div className="space-y-8">
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 animate-[fadeIn_0.5s_ease-out]">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Welcome to Lead Finder 👋
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Manage and explore your business leads.
-          </p>
-        </div>
+      {/* Dashboard Heading */}
+      <div>
+        <h1 className="text-3xl font-bold text-gray-900">
+          Dashboard
+        </h1>
 
-        <button className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-md transition duration-300 hover:-translate-y-1 hover:bg-blue-700 hover:shadow-lg active:scale-95">
-          + Add New Lead
-        </button>
+        <p className="mt-2 text-gray-600">
+          Welcome to your Lead Finder dashboard.
+        </p>
       </div>
 
-      {/* Statistics */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Statistics Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
         {stats.map((stat, index) => (
-          <div
-            key={stat.title}
-            style={{ animationDelay: `${index * 100}ms` }}
-            className="animate-[fadeIn_0.6s_ease-out_both] rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  {stat.title}
-                </p>
-                <h2 className="mt-2 text-3xl font-bold text-slate-800">
-                  {stat.value}
-                </h2>
-                <p className="mt-2 text-xs font-semibold text-green-600">
-                  {stat.change} from last month
-                </p>
-              </div>
-
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-2xl transition duration-300 hover:rotate-6">
-                {stat.icon}
-              </div>
-            </div>
-          </div>
+          <StatCard
+            key={index}
+            title={stat.title}
+            value={stat.value}
+          />
         ))}
       </div>
 
-      {/* Recent Leads and Quick Actions */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      {/* Recent Leads */}
+      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
 
-        {/* Recent Leads */}
-        <div className="rounded-xl border border-slate-100 bg-white p-6 shadow-sm transition duration-300 hover:shadow-md xl:col-span-2">
-          <h2 className="text-lg font-bold text-slate-800">
-            Recent Leads
-          </h2>
-          <p className="mb-5 mt-1 text-sm text-slate-500">
-            Your latest business leads
-          </p>
+        <div className="p-6 border-b border-gray-200 flex justify-between items-center flex-wrap gap-4">
 
-          <div className="space-y-3">
-            {activities.map((activity) => (
-              <div
-                key={activity.name}
-                className="flex flex-col justify-between gap-3 rounded-lg border border-slate-100 p-4 transition duration-300 hover:border-blue-200 hover:bg-blue-50 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <h3 className="font-semibold text-slate-800">
-                    {activity.name}
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-500">
-                    {activity.type}
-                  </p>
-                </div>
+          <div>
+            <h2 className="text-xl font-bold text-[#071B49]">
+              Recent Leads
+            </h2>
 
-                <span className="w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                  {activity.status}
-                </span>
-              </div>
-            ))}
+            <p className="text-sm text-gray-600 mt-1">
+              Your latest business leads.
+            </p>
           </div>
+
+          {/* Add Lead Button */}
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="bg-[#071B49] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-blue-900 transition duration-300"
+          >
+            + Add Lead
+          </button>
+
         </div>
 
-        {/* Quick Actions */}
-        <div className="rounded-xl bg-white p-6 shadow-sm transition duration-300 hover:shadow-md">
-          <h2 className="text-lg font-bold text-slate-800">
-            Quick Actions ⚡
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage your leads quickly.
-          </p>
+        {/* Reusable Table */}
+        <ReusableTable
+          columns={columns}
+          data={recentLeads}
+        />
 
-          <div className="mt-6 space-y-3">
-            <button className="w-full rounded-lg bg-blue-600 p-3 text-left text-sm font-semibold text-white transition duration-300 hover:translate-x-1 hover:bg-blue-700">
-              🔍 Search New Leads
-            </button>
+      </div>
 
-            <button className="w-full rounded-lg bg-purple-600 p-3 text-left text-sm font-semibold text-white transition duration-300 hover:translate-x-1 hover:bg-purple-700">
-              📋 Manage My Leads
-            </button>
+      {/* Reusable Modal */}
+      <ReusableModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Add New Lead"
+      >
+        <form onSubmit={handleAddLead} className="space-y-4">
 
-            <button className="w-full rounded-lg bg-emerald-600 p-3 text-left text-sm font-semibold text-white transition duration-300 hover:translate-x-1 hover:bg-emerald-700">
-              📥 Export Leads
-            </button>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Company Name
+            </label>
+
+            <input
+              type="text"
+              name="company"
+              value={formData.company}
+              onChange={handleChange}
+              placeholder="Enter company name"
+              required
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
+            />
           </div>
-        </div>
-      </div>
 
-      {/* Footer */}
-      <div className="rounded-xl bg-white p-5 text-center shadow-sm">
-        <h3 className="font-semibold text-slate-800">
-          Lead Finder Dashboard
-        </h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Find smarter. Connect faster. Grow your business.
-        </p>
-      </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Email
+            </label>
+
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Enter email address"
+              required
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Country
+            </label>
+
+            <input
+              type="text"
+              name="country"
+              value={formData.country}
+              onChange={handleChange}
+              placeholder="Enter country"
+              required
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="w-full bg-[#071B49] text-white py-3 rounded-lg font-semibold hover:bg-blue-900 transition"
+          >
+            Save Lead
+          </button>
+
+        </form>
+      </ReusableModal>
 
     </div>
   );
