@@ -45,6 +45,14 @@ app.use(express.json());
 // Request Logger
 app.use(requestLogger);
 
+// Health Check Route
+app.get("/healthz", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Lead Finder Backend is Healthy!",
+  });
+});
+
 // Countries Cities API - Backend Proxy
 app.post("/api/countries/cities", async (req, res) => {
   try {
