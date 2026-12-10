@@ -2,12 +2,13 @@ const mongoose = require("mongoose");
 
 const connectDB = async () => {
   try {
-    await mongoose.connect(
-      "mongodb://localhost:27017/?directConnection=true",
-      {
-        dbName: "malak_saad",
-      }
-    );
+    const mongoURI =
+      process.env.MONGO_URI ||
+      "mongodb://localhost:27017/?directConnection=true";
+
+    await mongoose.connect(mongoURI, {
+      dbName: "malak_saad",
+    });
 
     console.log("MongoDB Connected Successfully!");
   } catch (error) {
