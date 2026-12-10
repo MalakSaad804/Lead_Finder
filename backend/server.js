@@ -1,34 +1,109 @@
 
+require("dotenv").config();
+
+// Security: Check JWT Secret
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is missing in environment variables!");
+  process.exit(1);
+}
+
 const express = require("express");
+const cors = require("cors");
+const axios = require("axios");
+const helmet = require("helmet");
+
+const requestLogger = require("./middleware/requestLogger");
+const errorHandler = require("./middleware/errorMiddleware");
+const notFound = require("./middleware/notFoundMiddleware");
+
+const leadRoutes = require("./routes/leadRoutes");
+const userRoutes = require("./routes/userRoutes");
+const searchHistoryRoutes = require("./routes/searchHistoryRoutes");
+const exportHistoryRoutes = require("./routes/exportHistoryRoutes");
+const googlePlacesRoutes = require("./routes/googlePlacesRoutes");
+const searchRoutes = require("./routes/searchRoutes");
+
+const connectDB = require("./config/db");
 
 const app = express();
+const PORT = process.env.PORT || 5000;
 
-const PORT = 5000;
+// Security Headers
+app.use(helmet());
 
-// Middleware
+// CORS Middleware
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+    credentials: true,
+  })
+);
+
+// Body Parser
 app.use(express.json());
 
-// Temporary Leads Data
-let leads = [
-  {
-    id: 1,
-    name: "ABC Restaurant",
-    country: "Pakistan",
-    city: "Islamabad",
-    niche: "Restaurant",
-  },
-  {
-    id: 2,
-    name: "Tech Solutions",
-    country: "Pakistan",
-    city: "Lahore",
-    niche: "Software House",
-  },
-];
+// Request Logger
+app.use(requestLogger);
+
+// Countries Cities API - Backend Proxy
+app.post("/api/countries/cities", async (req, res) => {
+  try {
+    const { country } = req.body;
+
+    if (!country) {
+      return res.status(400).json({
+        error: true,
+        msg: "Country is required.",
+        data: [],
+      });
+    }
+
+    const response = await axios.post(
+      "https://countriesnow.space/api/v0.1/countries/cities",
+      { country },
+      { timeout: 15000 }
+    );
+
+    return res.status(200).json(response.data);
+  } catch (error) {
+    console.error("Cities API Error:", error.message);
+
+    return res.status(502).json({
+      error: true,
+      msg: "Unable to fetch cities from external API.",
+      data: [],
+    });
+  }
+});
+
+// Existing Routes
+app.use("/api/leads-test", leadRoutes);
+app.use("/api/leads", leadRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/search-history", searchHistoryRoutes);
+app.use("/api/export-history", exportHistoryRoutes);
+app.use("/api/google-places", googlePlacesRoutes);
+app.use("/api/search-jobs", searchRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
   res.send("Lead Finder Backend is Running!");
+});
+
+// About Route
+app.get("/about", (req, res) => {
+  res.send("Welcome to Lead Finder Project!");
+});
+
+// User Route
+app.get("/user/:name", (req, res) => {
+  res.send("Welcome " + req.params.name);
+});
+
+// Search Route
+app.get("/search", (req, res) => {
+  const city = req.query.city;
+  res.send("Searching leads in " + city);
 });
 
 // Test API
@@ -39,91 +114,32 @@ app.get("/api/test", (req, res) => {
   });
 });
 
-// GET All Leads
-app.get("/api/leads", (req, res) => {
-  res.json(leads);
-});
+// Google Places API Configuration Test
+console.log(
+  "Google Places API Key:",
+  process.env.GOOGLE_PLACES_API_KEY
+    ? "Configured"
+    : "Not Configured"
+);
 
-// POST New Lead
-app.post("/api/leads", (req, res) => {
-  const { name, country, city, niche } = req.body;
+// 404 Not Found Middleware
+app.use(notFound);
 
-  // Validate Required Fields
-  if (!name || !country || !city || !niche) {
-    return res.status(400).json({
-      success: false,
-      message: "All fields are required!",
+// Global Error Handling Middleware
+app.use(errorHandler);
+
+// Start Server
+const startServer = async () => {
+  try {
+    await connectDB();
+
+    app.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
     });
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
   }
+};
 
-  // Create New Lead
-  const newLead = {
-    id: Date.now(),
-    name,
-    country,
-    city,
-    niche,
-  };
-
-  // Add Lead to Array
-  leads.push(newLead);
-
-  res.status(201).json({
-    success: true,
-    message: "New Lead Added Successfully!",
-    lead: newLead,
-  });
-});
-
-// PUT Update Lead
-app.put("/api/leads/:id", (req, res) => {
-  const leadId = Number(req.params.id);
-
-  const lead = leads.find((item) => item.id === leadId);
-
-  if (!lead) {
-    return res.status(404).json({
-      success: false,
-      message: "Lead Not Found!",
-    });
-  }
-
-  const { name, country, city, niche } = req.body;
-
-  if (name !== undefined) lead.name = name;
-  if (country !== undefined) lead.country = country;
-  if (city !== undefined) lead.city = city;
-  if (niche !== undefined) lead.niche = niche;
-
-  res.json({
-    success: true,
-    message: "Lead Updated Successfully!",
-    lead,
-  });
-});
-
-// DELETE Lead
-app.delete("/api/leads/:id", (req, res) => {
-  const leadId = Number(req.params.id);
-
-  const leadExists = leads.some((item) => item.id === leadId);
-
-  if (!leadExists) {
-    return res.status(404).json({
-      success: false,
-      message: "Lead Not Found!",
-    });
-  }
-
-  leads = leads.filter((item) => item.id !== leadId);
-
-  res.json({
-    success: true,
-    message: "Lead Deleted Successfully!",
-  });
-});
-
-// Server Port
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+startServer();

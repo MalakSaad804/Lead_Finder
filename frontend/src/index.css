@@ -1,42 +1,130 @@
 
 @import "tailwindcss";
 
-/* ==============================
-   Lead Finder - Dark Blue Theme
-================================ */
+/* =================================
+   LEAD FINDER — SIMPLE THEME
+   Dark Blue + White
+================================= */
 
-/* Country, City and Niche Dropdown */
-select {
-  accent-color: #071B49;
-  background-color: #ffffff;
-  color: #071B49;
-  border-color: #BFDBFE;
-  outline: none;
-  transition: all 0.3s ease;
+@theme {
+  --color-*: initial;
+  --color-navy: #0a1f44;
+  --color-white: #ffffff;
+  --font-sans: "Inter", "Segoe UI", Arial, sans-serif;
 }
 
-/* Dropdown Options */
-select option {
-  background-color: #ffffff;
-  color: #071B49;
-  padding: 10px;
+body {
+  background: #ffffff;
+  color: #0a1f44;
 }
 
-/* Selected Option */
-select option:checked {
-  background-color: #071B49;
-  color: #ffffff;
+/* Header */
+header {
+  background: #0a1f44 !important;
+  color: #ffffff !important;
 }
 
-/* Dropdown Hover and Focus */
-select:focus {
-  border-color: #071B49;
-  box-shadow: 0 0 0 2px #BFDBFE;
+header * {
+  color: #ffffff !important;
 }
 
-/* Dropdown Disabled */
-select:disabled {
-  background-color: #F1F5F9;
-  color: #9CA3AF;
+header button {
+  background: transparent !important;
+  border: 2px solid #ffffff !important;
+  border-radius: 8px;
+}
+
+/* Sidebar */
+aside {
+  background: #0a1f44 !important;
+}
+
+aside * {
+  color: #ffffff !important;
+}
+
+aside a,
+aside button {
+  background: transparent !important;
+  border: 2px solid #ffffff !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+}
+
+aside div {
+  background: transparent !important;
+}
+
+/* Main Content */
+main {
+  background: #ffffff;
+}
+
+main button,
+main select,
+main input {
+  background: #ffffff !important;
+  color: #0a1f44 !important;
+  border: 1px solid #0a1f44 !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+}
+
+main button * {
+  color: #0a1f44 !important;
+}
+
+main button {
+  cursor: pointer;
+}
+
+/* Tables */
+main table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+main thead {
+  background: #0a1f44;
+}
+
+main th {
+  color: #ffffff !important;
+  text-align: left;
+  padding: 12px 16px;
+}
+
+main td {
+  color: #0a1f44;
+  padding: 12px 16px;
+  border-top: 1px solid #0a1f44;
+}
+
+/* Download Buttons */
+main button.download-btn {
+  background: #0a1f44 !important;
+  color: #ffffff !important;
+  border: 1px solid #0a1f44 !important;
+}
+
+main button.download-btn * {
+  color: #ffffff !important;
+}
+
+/* Login Submit Button */
+button.login-submit {
+  background-color: #071B49 !important;
+  color: #ffffff !important;
+  border: 1px solid #071B49 !important;
+  width: 100%;
+  cursor: pointer;
+}
+
+button.login-submit:hover {
+  background-color: #123B7A !important;
+}
+
+button.login-submit:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
 }

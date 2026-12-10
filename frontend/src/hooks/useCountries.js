@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from "react";
-import api from "../api/axios";
+import api from "../api/countriesApi";
 
 function useCountries() {
   const [countries, setCountries] = useState([]);
@@ -45,7 +45,6 @@ function useCountries() {
     };
   }, [retryCount]);
 
-  // Retry API Request
   const retryCountries = () => {
     setRetryCount((previous) => previous + 1);
   };

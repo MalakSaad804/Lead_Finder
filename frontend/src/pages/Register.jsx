@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
+import backendApi from "../api/backendApi";
 
 function Register() {
   const [name, setName] = useState("");
@@ -10,11 +11,12 @@ function Register() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -38,9 +40,36 @@ function Register() {
       return;
     }
 
-    // Demo registration
-    login(name.trim());
-    navigate("/", { replace: true });
+    try {
+      setLoading(true);
+
+      // Register User with Backend
+      await backendApi.post("/users/register", {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+
+      // Login automatically after successful registration
+      const loginResponse = await backendApi.post("/users/login", {
+        email: email.trim(),
+        password,
+      });
+
+      const { user, token } = loginResponse.data;
+
+      login(user, token);
+
+      navigate("/", { replace: true });
+
+    } catch (error) {
+      setError(
+        error.response?.data?.message ||
+        "Registration failed! Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputClass =
@@ -49,12 +78,10 @@ function Register() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#071B49] via-[#123B7A] to-slate-900 p-4">
 
-      {/* Register Card */}
       <div className="w-full max-w-md rounded-3xl border border-blue-100 bg-white p-8 shadow-2xl">
 
         {/* Heading */}
         <div className="mb-7 text-center">
-
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#071B49] text-3xl text-white shadow-lg">
             🚀
           </div>
@@ -66,7 +93,6 @@ function Register() {
           <p className="mt-2 text-gray-500">
             Join Lead Finder today
           </p>
-
         </div>
 
         {/* Error Message */}
@@ -152,9 +178,10 @@ function Register() {
           {/* Register Button */}
           <button
             type="submit"
-            className="w-full rounded-xl bg-[#071B49] py-3 font-bold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#123B7A] hover:shadow-xl"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#071B49] py-3 font-bold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#123B7A] hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Create Account →
+            {loading ? "Creating Account..." : "Create Account →"}
           </button>
 
         </form>

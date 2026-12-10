@@ -1,0 +1,20 @@
+# Node Modules
+node_modules/
+**/node_modules/
+
+# Environment Variables
+.env
+.env.*
+!.env.example
+
+# Build Files
+dist/
+build/
+dist-ssr/
+
+# Logs
+logs/
+*.log
+
+# Development Test Files
+backend/test*.js

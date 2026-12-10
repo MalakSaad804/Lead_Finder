@@ -1,8 +1,24 @@
 
 import axios from "axios";
 
-const api = axios.create({
-  baseURL: "https://countriesnow.space/api/v0.1",
+const backendApi = axios.create({
+  baseURL: "http://localhost:5000/api",
 });
 
-export default api;
+// Automatically attach authentication token
+backendApi.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+export default backendApi;

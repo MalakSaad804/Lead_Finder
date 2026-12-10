@@ -1,52 +1,91 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import StatCard from "../Components/StatCard";
 import ReusableTable from "../Components/ReusableTable";
 import ReusableModal from "../Components/ReusableModal";
+import backendApi from "../api/backendApi";
+import { useAuth } from "../context/AuthContext";
 
 function Dashboard() {
+  const { user } = useAuth();
+
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const [recentLeads, setRecentLeads] = useState([
-    {
-      company: "Tech Solutions",
-      email: "contact@techsolutions.com",
-      country: "USA",
-      status: "Hot Lead",
-    },
-    {
-      company: "Global Marketing",
-      email: "info@globalmarketing.com",
-      country: "UK",
-      status: "New Lead",
-    },
-    {
-      company: "Digital Agency",
-      email: "hello@digitalagency.com",
-      country: "Pakistan",
-      status: "Qualified",
-    },
-    {
-      company: "Creative Studio",
-      email: "contact@creativestudio.com",
-      country: "Canada",
-      status: "New Lead",
-    },
-  ]);
-
-  const [formData, setFormData] = useState({
-    company: "",
-    email: "",
-    country: "",
+  const [dashboardData, setDashboardData] = useState({
+    totalLeads: 0,
+    hotLeads: 0,
   });
 
-  const stats = [
-    { title: "Total Leads", value: "1,250" },
-    { title: "Hot Leads", value: "320" },
-    { title: "Countries", value: "45" },
-    { title: "Conversion Rate", value: "75%" },
-  ];
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+  const [recentLeads, setRecentLeads] = useState([]);
 
+  const [formData, setFormData] = useState({
+    name: "",
+    country: "",
+    city: "",
+    niche: "",
+  });
+
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  // Fetch Dashboard and Recent Leads
+  const fetchDashboardData = async () => {
+    const token = localStorage.getItem("leadFinderToken");
+
+    if (!token) {
+      setDashboardError(
+        "Please login again. Authentication token not found."
+      );
+      setDashboardLoading(false);
+      return;
+    }
+
+    const config = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    };
+
+    try {
+      setDashboardLoading(true);
+      setDashboardError("");
+
+      const [dashboardResponse, leadsResponse] = await Promise.all([
+        backendApi.get("/users/dashboard", config),
+        backendApi.get("/leads", config),
+      ]);
+
+      setDashboardData({
+        totalLeads: dashboardResponse.data.dashboard.totalLeads,
+        hotLeads: dashboardResponse.data.dashboard.hotLeads,
+      });
+
+      setRecentLeads(leadsResponse.data.leads || []);
+    } catch (error) {
+      setDashboardError(
+        error.response?.data?.message ||
+        "Unable to load dashboard data."
+      );
+    } finally {
+      setDashboardLoading(false);
+    }
+  };
+
+  // Fetch again whenever authentication user changes
+  useEffect(() => {
+    if (user) {
+      fetchDashboardData();
+    } else {
+      setDashboardLoading(false);
+      setDashboardError(
+        "Please login again. Authentication token not found."
+      );
+    }
+  }, [user]);
+
+  // Form Input Handler
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -54,46 +93,85 @@ function Dashboard() {
     });
   };
 
-  const handleAddLead = (e) => {
+  // Save Lead to MongoDB
+  const handleAddLead = async (e) => {
     e.preventDefault();
 
-    const newLead = {
-      ...formData,
-      status: "New Lead",
-    };
+    const token = localStorage.getItem("leadFinderToken");
 
-    setRecentLeads([newLead, ...recentLeads]);
+    if (!token) {
+      setFormError(
+        "Please login again. Authentication token not found."
+      );
+      return;
+    }
 
-    setFormData({
-      company: "",
-      email: "",
-      country: "",
-    });
+    try {
+      setSaving(true);
+      setFormError("");
 
-    setIsModalOpen(false);
+      const response = await backendApi.post(
+        "/leads",
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      setRecentLeads((previous) => [
+        response.data.lead,
+        ...previous,
+      ]);
+
+      setDashboardData((previous) => ({
+        ...previous,
+        totalLeads: previous.totalLeads + 1,
+      }));
+
+      setFormData({
+        name: "",
+        country: "",
+        city: "",
+        niche: "",
+      });
+
+      setIsModalOpen(false);
+    } catch (error) {
+      setFormError(
+        error.response?.data?.message || "Unable to save lead."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const columns = [
-    { key: "company", label: "Company" },
-    { key: "email", label: "Email" },
-    { key: "country", label: "Country" },
+  const stats = [
     {
-      key: "status",
-      label: "Status",
-      render: (lead) => (
-        <span
-          className={`px-3 py-1 rounded-full text-xs font-semibold ${
-            lead.status === "Hot Lead"
-              ? "bg-red-100 text-red-700"
-              : lead.status === "Qualified"
-              ? "bg-green-100 text-green-700"
-              : "bg-blue-100 text-[#071B49]"
-          }`}
-        >
-          {lead.status}
-        </span>
-      ),
+      title: "Total Leads",
+      value: dashboardLoading ? "Loading..." : dashboardData.totalLeads,
     },
+    {
+      title: "Hot Leads",
+      value: dashboardLoading ? "Loading..." : dashboardData.hotLeads,
+    },
+    {
+      title: "Countries",
+      value: "45",
+    },
+    {
+      title: "Conversion Rate",
+      value: "75%",
+    },
+  ];
+
+  // Table Columns
+  const columns = [
+    { key: "name", label: "Company Name" },
+    { key: "country", label: "Country" },
+    { key: "city", label: "City" },
+    { key: "niche", label: "Business Niche" },
   ];
 
   return (
@@ -109,6 +187,13 @@ function Dashboard() {
           Welcome to your Lead Finder dashboard.
         </p>
       </div>
+
+      {/* Dashboard Error */}
+      {dashboardError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
+          {dashboardError}
+        </div>
+      )}
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
@@ -136,9 +221,11 @@ function Dashboard() {
             </p>
           </div>
 
-          {/* Add Lead Button */}
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              setFormError("");
+              setIsModalOpen(true);
+            }}
             className="bg-[#071B49] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-blue-900 transition duration-300"
           >
             + Add Lead
@@ -146,22 +233,36 @@ function Dashboard() {
 
         </div>
 
-        {/* Reusable Table */}
-        <ReusableTable
-          columns={columns}
-          data={recentLeads}
-        />
+        {/* Real Database Leads */}
+        {recentLeads.length > 0 ? (
+          <ReusableTable
+            columns={columns}
+            data={recentLeads}
+          />
+        ) : (
+          <div className="text-center py-10 text-gray-500">
+            {dashboardLoading
+              ? "Loading leads..."
+              : "No leads found. Click Add Lead to create your first lead."}
+          </div>
+        )}
 
       </div>
 
-      {/* Reusable Modal */}
+      {/* Add Lead Modal */}
       <ReusableModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          if (!saving) {
+            setIsModalOpen(false);
+            setFormError("");
+          }
+        }}
         title="Add New Lead"
       >
         <form onSubmit={handleAddLead} className="space-y-4">
 
+          {/* Company Name */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
               Company Name
@@ -169,8 +270,8 @@ function Dashboard() {
 
             <input
               type="text"
-              name="company"
-              value={formData.company}
+              name="name"
+              value={formData.name}
               onChange={handleChange}
               placeholder="Enter company name"
               required
@@ -178,22 +279,7 @@ function Dashboard() {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Email
-            </label>
-
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Enter email address"
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
-            />
-          </div>
-
+          {/* Country */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
               Country
@@ -210,11 +296,54 @@ function Dashboard() {
             />
           </div>
 
+          {/* City */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              City
+            </label>
+
+            <input
+              type="text"
+              name="city"
+              value={formData.city}
+              onChange={handleChange}
+              placeholder="Enter city"
+              required
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
+            />
+          </div>
+
+          {/* Business Niche */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Business Niche
+            </label>
+
+            <input
+              type="text"
+              name="niche"
+              value={formData.niche}
+              onChange={handleChange}
+              placeholder="e.g. Restaurant"
+              required
+              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:border-[#071B49]"
+            />
+          </div>
+
+          {/* Form Error */}
+          {formError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-sm">
+              {formError}
+            </div>
+          )}
+
+          {/* Save Button */}
           <button
             type="submit"
-            className="w-full bg-[#071B49] text-white py-3 rounded-lg font-semibold hover:bg-blue-900 transition"
+            disabled={saving}
+            className="w-full bg-[#071B49] text-white py-3 rounded-lg font-semibold hover:bg-blue-900 transition disabled:opacity-60"
           >
-            Save Lead
+            {saving ? "Saving..." : "Save Lead"}
           </button>
 
         </form>

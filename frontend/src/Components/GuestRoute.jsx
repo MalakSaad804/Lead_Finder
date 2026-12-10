@@ -4,10 +4,15 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 function GuestRoute({ children }) {
-
   const { user } = useAuth();
+  const token = localStorage.getItem("leadFinderToken");
 
-  if (user) {
+  // Already logged-in users cannot access Login/Register
+  if (user && token) {
+    if (user.role === "admin") {
+      return <Navigate to="/admin" replace />;
+    }
+
     return <Navigate to="/" replace />;
   }
 

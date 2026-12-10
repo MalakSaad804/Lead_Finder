@@ -32,7 +32,7 @@ function useCities(country) {
             "/countries/cities",
             { country },
             {
-              timeout: 15000,
+              timeout: 20000,
               signal: controller.signal,
             }
           );
@@ -52,7 +52,12 @@ function useCities(country) {
 
           return;
         } catch (err) {
-          if (err.code === "ERR_CANCELED") return;
+          if (
+            err.code === "ERR_CANCELED" ||
+            controller.signal.aborted
+          ) {
+            return;
+          }
 
           lastError = err;
 

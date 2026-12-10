@@ -2,11 +2,13 @@
 import React from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { LogOut, LogIn } from "lucide-react";
+import { LogOut, LogIn, ShieldCheck, User } from "lucide-react";
 
 function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const isAdmin = user?.role === "admin";
 
   const handleLogout = () => {
     logout();
@@ -45,6 +47,23 @@ function Navbar() {
                 </p>
               </div>
 
+              {/* Role Badge */}
+              <div
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl border font-bold text-sm ${
+                  isAdmin
+                    ? "bg-purple-500/20 text-purple-200 border-purple-400"
+                    : "bg-green-500/20 text-green-200 border-green-400"
+                }`}
+              >
+                {isAdmin ? (
+                  <ShieldCheck size={18} />
+                ) : (
+                  <User size={18} />
+                )}
+
+                {isAdmin ? "ADMIN" : "USER"}
+              </div>
+
               {/* Logout Button */}
               <button
                 onClick={handleLogout}
@@ -69,7 +88,6 @@ function Navbar() {
           )}
 
         </div>
-
       </div>
     </nav>
   );

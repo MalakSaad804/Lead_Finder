@@ -9,44 +9,34 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem("leadFinderUser");
+    const savedUser = sessionStorage.getItem("leadFinderUser");
 
     if (!savedUser) return null;
 
     try {
-      const parsedUser = JSON.parse(savedUser);
-
-      // Old saved users will automatically get the user role
-      return {
-        ...parsedUser,
-        role: parsedUser.role || "user",
-      };
+      return JSON.parse(savedUser);
     } catch (error) {
-      localStorage.removeItem("leadFinderUser");
+      sessionStorage.removeItem("leadFinderUser");
+      sessionStorage.removeItem("leadFinderToken");
       return null;
     }
   });
 
-  // Login
-  const login = (name, role = "user") => {
-    const userData = {
-      name: name,
-      email: "user@example.com",
-      role: role,
-    };
-
+  const login = (userData, token) => {
     setUser(userData);
 
-    localStorage.setItem(
+    sessionStorage.setItem(
       "leadFinderUser",
       JSON.stringify(userData)
     );
+
+    sessionStorage.setItem("leadFinderToken", token);
   };
 
-  // Logout
   const logout = () => {
     setUser(null);
-    localStorage.removeItem("leadFinderUser");
+    sessionStorage.removeItem("leadFinderUser");
+    sessionStorage.removeItem("leadFinderToken");
   };
 
   return (

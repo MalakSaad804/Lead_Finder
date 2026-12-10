@@ -1,27 +1,30 @@
 
 import { useState } from "react";
 
-function useSearch(leadsData) {
-  // All search filters
+function useSearch(leadsData = []) {
+  // Ensure leadsData is always an Array
+  const safeLeadsData = Array.isArray(leadsData)
+    ? leadsData
+    : [];
+
+  // Search Filters
   const [filters, setFilters] = useState({
     country: "",
     city: "",
     niche: "",
   });
 
-  // Handle filter changes
+  // Handle Filter Changes
   const handleFilterChange = (name, value) => {
     setFilters((previous) => ({
       ...previous,
       [name]: value,
-
-      // Country change hone par city reset hogi
       ...(name === "country" ? { city: "" } : {}),
     }));
   };
 
-  // Apply all selected filters
-  const filteredData = leadsData.filter((lead) => {
+  // Filter Leads Safely
+  const filteredData = safeLeadsData.filter((lead) => {
     const countryMatch =
       !filters.country || lead.country === filters.country;
 
@@ -34,7 +37,7 @@ function useSearch(leadsData) {
     return countryMatch && cityMatch && nicheMatch;
   });
 
-  // Reset all filters
+  // Reset Filters
   const resetFilters = () => {
     setFilters({
       country: "",
