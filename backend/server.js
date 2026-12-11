@@ -28,6 +28,12 @@ const connectDB = require("./config/db");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust Proxy Configuration for Render
+if (process.env.RENDER === "true") {
+  app.set("trust proxy", 1);
+  console.log("Render Trust Proxy Enabled");
+}
+
 // Security Headers
 app.use(helmet());
 
@@ -46,8 +52,10 @@ app.use(
       }
 
       console.error("Blocked CORS origin:", origin);
+
       return callback(new Error("Not allowed by CORS"));
     },
+
     credentials: true,
   })
 );
@@ -86,6 +94,7 @@ app.post("/api/countries/cities", async (req, res) => {
     );
 
     return res.status(200).json(response.data);
+
   } catch (error) {
     console.error("Cities API Error:", error.message);
 
@@ -124,6 +133,7 @@ app.get("/user/:name", (req, res) => {
 // Search Route
 app.get("/search", (req, res) => {
   const city = req.query.city;
+
   res.send("Searching leads in " + city);
 });
 
@@ -155,10 +165,17 @@ const startServer = async () => {
     await connectDB();
 
     app.listen(PORT, () => {
-      console.log(`Server running on http://localhost:${PORT}`);
+      console.log(
+        `Server running on http://localhost:${PORT}`
+      );
     });
+
   } catch (error) {
-    console.error("Server startup failed:", error.message);
+    console.error(
+      "Server startup failed:",
+      error.message
+    );
+
     process.exit(1);
   }
 };

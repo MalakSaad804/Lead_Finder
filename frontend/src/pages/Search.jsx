@@ -8,6 +8,16 @@ import backendApi from "../api/backendApi";
 // Pagination defaults
 const DEFAULT_LIMIT = 20;
 
+// Initial Pagination
+const getInitialPagination = () => ({
+  page: 1,
+  limit: DEFAULT_LIMIT,
+  total: 0,
+  totalPages: 0,
+  hasNextPage: false,
+  hasPrevPage: false,
+});
+
 // Custom Dropdown Component
 function CustomDropdown({
   label,
@@ -134,14 +144,10 @@ function Search() {
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: DEFAULT_LIMIT,
-    total: 0,
-    totalPages: 0,
-    hasNextPage: false,
-    hasPrevPage: false,
-  });
+
+  const [pagination, setPagination] = useState(
+    getInitialPagination
+  );
 
   const niches = [
     "Restaurant",
@@ -151,15 +157,43 @@ function Search() {
     "Hospital",
   ];
 
+  // Clear Previous Search Results
+  const clearSearchResults = () => {
+    setLeads([]);
+    setCurrentPage(1);
+    setPagination(getInitialPagination());
+    setSaveMessages({});
+  };
+
   // Country Change
   const handleCountryChange = (value) => {
     handleFilterChange("country", value);
     handleFilterChange("city", "");
-    setLeads([]);
+
+    clearSearchResults();
+
     setSearched(false);
-    setCurrentPage(1);
     setError("");
-    setSaveMessages({});
+  };
+
+  // City Change
+  const handleCityChange = (value) => {
+    handleFilterChange("city", value);
+
+    clearSearchResults();
+
+    setSearched(false);
+    setError("");
+  };
+
+  // Niche Change
+  const handleNicheChange = (value) => {
+    handleFilterChange("niche", value);
+
+    clearSearchResults();
+
+    setSearched(false);
+    setError("");
   };
 
   // Fetch Leads with Pagination
@@ -167,8 +201,14 @@ function Search() {
     const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
-      setError("Authentication token not found. Please login again.");
+      clearSearchResults();
+
+      setError(
+        "Authentication token not found. Please login again."
+      );
+
       setSearched(true);
+      setLoading(false);
       return;
     }
 
@@ -185,34 +225,45 @@ function Search() {
           page,
           limit: DEFAULT_LIMIT,
         },
+
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
+      if (response.data.success === false) {
+        throw new Error(
+          response.data.message ||
+          "Unable to search businesses."
+        );
+      }
+
       setLeads(response.data.data || []);
 
       setPagination(
-        response.data.pagination || {
-          page,
-          limit: DEFAULT_LIMIT,
-          total: 0,
-          totalPages: 0,
-          hasNextPage: false,
-          hasPrevPage: false,
-        }
+        response.data.pagination ||
+          getInitialPagination()
       );
 
-      setCurrentPage(page);
+      setCurrentPage(
+        response.data.pagination?.page || page
+      );
+
     } catch (err) {
-      console.error("OpenStreetMap Search Error:", err);
+      console.error(
+        "OpenStreetMap Search Error:",
+        err
+      );
+
+      // Clear previous results and business count
+      clearSearchResults();
 
       setError(
         err.response?.data?.message ||
-          "Unable to search businesses. Please try again."
+        err.message ||
+        "Unable to search businesses. Please try again."
       );
 
-      setLeads([]);
     } finally {
       setLoading(false);
     }
@@ -222,15 +273,25 @@ function Search() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!filters.country || !filters.city || !filters.niche) {
-      setError("Please select country, city and business niche.");
+    if (loading || savingLeadId) return;
+
+    // Reset previous search before new search
+    clearSearchResults();
+    setError("");
+
+    if (
+      !filters.country ||
+      !filters.city ||
+      !filters.niche
+    ) {
+      setError(
+        "Please select country, city and business niche."
+      );
+
       setSearched(true);
       return;
     }
 
-    setCurrentPage(1);
-    setLeads([]);
-    setSaveMessages({});
     await fetchLeads(1);
   };
 
@@ -240,7 +301,8 @@ function Search() {
       page < 1 ||
       page > pagination.totalPages ||
       page === currentPage ||
-      loading
+      loading ||
+      savingLeadId
     ) {
       return;
     }
@@ -250,21 +312,13 @@ function Search() {
 
   // Reset Filters
   const handleReset = () => {
-    resetFilters();
-    setSearched(false);
-    setLeads([]);
-    setError("");
-    setCurrentPage(1);
-    setSaveMessages({});
+    if (loading || savingLeadId) return;
 
-    setPagination({
-      page: 1,
-      limit: DEFAULT_LIMIT,
-      total: 0,
-      totalPages: 0,
-      hasNextPage: false,
-      hasPrevPage: false,
-    });
+    resetFilters();
+    clearSearchResults();
+
+    setSearched(false);
+    setError("");
   };
 
   // Get Map Link
@@ -303,6 +357,8 @@ function Search() {
 
   // Save Business as Lead
   const handleAddLead = async (place, index) => {
+    if (savingLeadId) return;
+
     const leadKey = String(
       place.id || `${place.name || "business"}-${index}`
     );
@@ -317,6 +373,7 @@ function Search() {
           text: "Please login again. Authentication token not found.",
         },
       }));
+
       return;
     }
 
@@ -339,10 +396,20 @@ function Search() {
         address: place.address || "",
         phone: place.phone || "",
         website: place.website || "",
-        latitude: Number.isFinite(latitude) ? latitude : null,
-        longitude: Number.isFinite(longitude) ? longitude : null,
+
+        latitude: Number.isFinite(latitude)
+          ? latitude
+          : null,
+
+        longitude: Number.isFinite(longitude)
+          ? longitude
+          : null,
+
         mapLink: getMapLink(place),
-        osmId: place.id ? String(place.id) : "",
+
+        osmId: place.id
+          ? String(place.id)
+          : "",
       };
 
       await backendApi.post("/leads", payload, {
@@ -358,21 +425,25 @@ function Search() {
           text: "Lead saved successfully!",
         },
       }));
+
     } catch (err) {
       console.error("Save Lead Error:", err);
 
-      const isDuplicate = err.response?.status === 409;
+      const isDuplicate =
+        err.response?.status === 409;
 
       setSaveMessages((previous) => ({
         ...previous,
         [leadKey]: {
           type: isDuplicate ? "warning" : "error",
+
           text: isDuplicate
             ? "This business is already saved in My Leads."
             : err.response?.data?.message ||
               "Unable to save this lead. Please try again.",
         },
       }));
+
     } finally {
       setSavingLeadId("");
     }
@@ -419,19 +490,28 @@ function Search() {
 
         {/* Search Form */}
         <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm md:p-8">
+
           <h2 className="mb-6 text-xl font-bold text-[#071B49]">
             Search Filters
           </h2>
 
           <form onSubmit={handleSubmit}>
+
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
 
               <CustomDropdown
                 label="Select Country"
                 value={filters.country}
                 placeholder="Select Country"
-                options={countries.map((item) => item.country)}
-                disabled={countriesLoading || !!countriesError}
+                options={countries.map(
+                  (item) => item.country
+                )}
+                disabled={
+                  loading ||
+                  !!savingLeadId ||
+                  countriesLoading ||
+                  !!countriesError
+                }
                 onChange={handleCountryChange}
               />
 
@@ -447,14 +527,14 @@ function Search() {
                 }
                 options={cities}
                 disabled={
+                  loading ||
+                  !!savingLeadId ||
                   !filters.country ||
                   citiesLoading ||
                   !!citiesError ||
                   cities.length === 0
                 }
-                onChange={(value) =>
-                  handleFilterChange("city", value)
-                }
+                onChange={handleCityChange}
               />
 
               <CustomDropdown
@@ -462,20 +542,22 @@ function Search() {
                 value={filters.niche}
                 placeholder="Select Business Niche"
                 options={niches}
-                onChange={(value) =>
-                  handleFilterChange("niche", value)
+                disabled={
+                  loading || !!savingLeadId
                 }
+                onChange={handleNicheChange}
               />
 
             </div>
 
-            {/* Cities Loading / Error */}
+            {/* Cities Loading */}
             {citiesLoading && (
               <p className="mt-3 text-sm text-blue-600">
                 Loading cities, please wait...
               </p>
             )}
 
+            {/* Cities Error */}
             {citiesError && (
               <p className="mt-3 text-sm text-red-600">
                 {citiesError}
@@ -484,26 +566,35 @@ function Search() {
 
             {/* Buttons */}
             <div className="mt-8 flex flex-wrap gap-4">
+
               <button
                 type="submit"
                 disabled={
                   loading ||
+                  !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError ||
-                  citiesLoading
+                  citiesLoading ||
+                  !!citiesError
                 }
                 className="rounded-lg bg-[#071B49] px-7 py-3 font-semibold text-white transition hover:bg-[#123B7A] disabled:opacity-50"
               >
-                {loading ? "Searching..." : "Search Leads"}
+                {loading
+                  ? "Searching..."
+                  : "Search Leads"}
               </button>
 
               <button
                 type="button"
                 onClick={handleReset}
-                className="rounded-lg border border-[#071B49] bg-white px-7 py-3 font-semibold text-[#071B49] hover:bg-blue-50"
+                disabled={
+                  loading || !!savingLeadId
+                }
+                className="rounded-lg border border-[#071B49] bg-white px-7 py-3 font-semibold text-[#071B49] hover:bg-blue-50 disabled:opacity-50"
               >
                 Reset Filters
               </button>
+
             </div>
           </form>
         </div>
@@ -513,13 +604,19 @@ function Search() {
           <div className="mt-8">
 
             <div className="mb-5">
+
               <h2 className="text-xl font-bold text-[#071B49]">
                 OpenStreetMap Results
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
-                {pagination.total} businesses found
+                {loading
+                  ? "Searching businesses..."
+                  : error
+                  ? "Search unsuccessful"
+                  : `${pagination.total} businesses found`}
               </p>
+
             </div>
 
             {/* Error */}
@@ -540,21 +637,27 @@ function Search() {
             {!loading && !error && leads.length > 0 && (
               <>
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
                   {leads.map((place, index) => {
                     const mapLink = getMapLink(place);
+
                     const leadKey = String(
-                      place.id || `${place.name || "business"}-${index}`
+                      place.id ||
+                      `${place.name || "business"}-${index}`
                     );
 
-                    const saveMessage = saveMessages[leadKey];
+                    const saveMessage =
+                      saveMessages[leadKey];
 
                     return (
                       <div
                         key={leadKey}
                         className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm transition hover:shadow-md"
                       >
+
                         <h3 className="text-lg font-bold text-[#071B49]">
-                          {place.name || "Business Name Unavailable"}
+                          {place.name ||
+                            "Business Name Unavailable"}
                         </h3>
 
                         <div className="mt-4 space-y-3 text-sm text-gray-600">
@@ -563,7 +666,8 @@ function Search() {
                             <strong className="text-[#071B49]">
                               Address:
                             </strong>{" "}
-                            {place.address || "Address not listed"}
+                            {place.address ||
+                              "Address not listed"}
                           </p>
 
                           <p>
@@ -601,6 +705,7 @@ function Search() {
                               <strong className="text-[#071B49]">
                                 Website:
                               </strong>{" "}
+
                               <a
                                 href={place.website}
                                 target="_blank"
@@ -619,8 +724,10 @@ function Search() {
                             {place.latitude}, {place.longitude}
                           </p>
 
+                          {/* View Map */}
                           {mapLink && (
                             <div className="border-t border-blue-100 pt-4">
+
                               <a
                                 href={mapLink}
                                 target="_blank"
@@ -630,15 +737,19 @@ function Search() {
                                 View Map
                                 <span className="ml-2">↗</span>
                               </a>
+
                             </div>
                           )}
 
                           {/* Add Lead Button */}
                           <div className="border-t border-blue-100 pt-4">
+
                             <button
                               type="button"
-                              onClick={() => handleAddLead(place, index)}
-                              disabled={savingLeadId === leadKey}
+                              onClick={() =>
+                                handleAddLead(place, index)
+                              }
+                              disabled={!!savingLeadId}
                               className="rounded-lg bg-[#071B49] px-5 py-2.5 font-semibold text-white transition hover:bg-[#123B7A] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {savingLeadId === leadKey
@@ -659,12 +770,14 @@ function Search() {
                                 {saveMessage.text}
                               </p>
                             )}
+
                           </div>
 
                         </div>
                       </div>
                     );
                   })}
+
                 </div>
 
                 {/* Pagination Controls */}
@@ -672,7 +785,9 @@ function Search() {
                   <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-xl border border-blue-100 bg-white p-5 sm:flex-row">
 
                     <p className="text-sm font-medium text-[#071B49]">
-                      Page {currentPage} of {pagination.totalPages}
+                      Page {currentPage} of{" "}
+                      {pagination.totalPages}
+
                       <span className="ml-2 text-gray-500">
                         ({pagination.total} total leads)
                       </span>
@@ -686,7 +801,9 @@ function Search() {
                           handlePageChange(currentPage - 1)
                         }
                         disabled={
-                          loading || !pagination.hasPrevPage
+                          loading ||
+                          !!savingLeadId ||
+                          !pagination.hasPrevPage
                         }
                         className="rounded-lg border border-[#071B49] px-4 py-2 text-sm font-semibold text-[#071B49] hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -703,7 +820,9 @@ function Search() {
                           handlePageChange(currentPage + 1)
                         }
                         disabled={
-                          loading || !pagination.hasNextPage
+                          loading ||
+                          !!savingLeadId ||
+                          !pagination.hasNextPage
                         }
                         className="rounded-lg bg-[#071B49] px-4 py-2 text-sm font-semibold text-white hover:bg-[#123B7A] disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -719,6 +838,7 @@ function Search() {
             {/* No Results */}
             {!loading && !error && leads.length === 0 && (
               <div className="rounded-xl border border-blue-100 bg-white p-8 text-center">
+
                 <h3 className="text-lg font-semibold text-[#071B49]">
                   No Businesses Found
                 </h3>
@@ -726,6 +846,7 @@ function Search() {
                 <p className="mt-2 text-sm text-gray-500">
                   No businesses were returned for your selected filters.
                 </p>
+
               </div>
             )}
 

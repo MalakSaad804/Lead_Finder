@@ -1,20 +1,25 @@
 
 const axios = require("axios");
 
+// Geocoding Providers
+const PHOTON_URL =
+  "https://photon.komoot.io/api/";
+
 const NOMINATIM_URL =
   "https://nominatim.openstreetmap.org/search";
 
+// Overpass API Servers
 const OVERPASS_URLS = [
   "https://ovp.dresel.systems/api-as/interpreter",
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
 
-const delay = (ms) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
 const USER_AGENT =
   process.env.OSM_USER_AGENT || "LeadFinder/1.0";
+
+const delay = (ms) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 // Business Niche Mapping
 const nicheTags = {
@@ -33,6 +38,7 @@ const countryCodes = {
   afghanistan: "af",
   usa: "us",
   "united states": "us",
+  "united states of america": "us",
   "united kingdom": "gb",
   canada: "ca",
   australia: "au",
@@ -43,6 +49,29 @@ const countryCodes = {
   "saudi arabia": "sa",
   "united arab emirates": "ae",
   turkey: "tr",
+  malaysia: "my",
+  indonesia: "id",
+  singapore: "sg",
+  italy: "it",
+  spain: "es",
+  brazil: "br",
+  russia: "ru",
+  nepal: "np",
+  "sri lanka": "lk",
+  qatar: "qa",
+  oman: "om",
+  kuwait: "kw",
+  bahrain: "bh",
+  iran: "ir",
+  iraq: "iq",
+  egypt: "eg",
+  "south africa": "za",
+  "new zealand": "nz",
+  netherlands: "nl",
+  belgium: "be",
+  sweden: "se",
+  norway: "no",
+  switzerland: "ch",
 };
 
 // Known Pakistan Location Fallbacks
@@ -50,13 +79,13 @@ const locationFallbacks = {
   lahore: {
     lat: 31.5204,
     lon: 74.3587,
-    display_name: "Lahore, Punjab, Pakistan",
+    display_name: "Lahore, Pakistan",
   },
 
   karachi: {
     lat: 24.8607,
     lon: 67.0011,
-    display_name: "Karachi, Sindh, Pakistan",
+    display_name: "Karachi, Pakistan",
   },
 
   islamabad: {
@@ -68,13 +97,7 @@ const locationFallbacks = {
   rawalpindi: {
     lat: 33.5651,
     lon: 73.0169,
-    display_name: "Rawalpindi, Punjab, Pakistan",
-  },
-
-  "rawalpindi district": {
-    lat: 33.5651,
-    lon: 73.0169,
-    display_name: "Rawalpindi, Punjab, Pakistan",
+    display_name: "Rawalpindi, Pakistan",
   },
 
   peshawar: {
@@ -101,6 +124,12 @@ const locationFallbacks = {
     display_name: "Quetta, Pakistan",
   },
 
+  abbottabad: {
+    lat: 34.1688,
+    lon: 73.2215,
+    display_name: "Abbottabad, Pakistan",
+  },
+
   "upper dir": {
     lat: 35.2074,
     lon: 71.8768,
@@ -110,7 +139,13 @@ const locationFallbacks = {
 
 // Normalize Text
 const normalize = (value = "") =>
-  String(value).trim().toLowerCase();
+  String(value ?? "").trim().toLowerCase();
+
+// Clean City Names
+const cleanCityName = (city) =>
+  city
+    .replace(/\s+(district|tehsil)$/i, "")
+    .trim();
 
 // Validate Coordinates
 const validCoordinates = (location) => {
@@ -136,25 +171,86 @@ const validCoordinates = (location) => {
   );
 };
 
+// Match Country
+const matchesCountry = (
+  country,
+  resultCountry,
+  resultCode
+) => {
+  const expectedCountry = normalize(country);
+
+  const expectedCode =
+    countryCodes[expectedCountry];
+
+  if (expectedCode) {
+    return normalize(resultCode) === expectedCode;
+  }
+
+  return (
+    normalize(resultCountry) === expectedCountry
+  );
+};
+
+// Match City or District Name
+const matchesCity = (city, ...names) => {
+  const expected = normalize(city);
+
+  const cleaned = normalize(
+    cleanCityName(city)
+  );
+
+  return names.some((name) => {
+    const candidate = normalize(name);
+
+    if (!candidate) return false;
+
+    return (
+      candidate === expected ||
+      normalize(cleanCityName(candidate)) === cleaned
+    );
+  });
+};
+
 // Location Cache
 const locationCache = new Map();
 
 const LOCATION_CACHE_TTL =
   24 * 60 * 60 * 1000;
 
-// Serialize Nominatim Requests
+const MAX_CACHE_SIZE = 1000;
+
+// Save Location in Cache
+const saveLocation = (key, location) => {
+  if (locationCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey =
+      locationCache.keys().next().value;
+
+    locationCache.delete(oldestKey);
+  }
+
+  locationCache.set(key, {
+    location,
+    timestamp: Date.now(),
+  });
+
+  return location;
+};
+
+// Serialize Geocoding Requests
 let geocodeQueue = Promise.resolve();
 
-const requestNominatim = (params) => {
+const requestGeocoder = (url, params) => {
   const task = geocodeQueue.then(async () => {
     try {
-      return await axios.get(NOMINATIM_URL, {
+      return await axios.get(url, {
         params,
+
         headers: {
           "User-Agent": USER_AGENT,
           Accept: "application/json",
           "Accept-Language": "en",
         },
+
         timeout: 15000,
       });
     } finally {
@@ -167,134 +263,324 @@ const requestNominatim = (params) => {
   return task;
 };
 
-// Find City, Town or District
+// Photon Geocoding
+const findLocationWithPhoton = async (
+  city,
+  country
+) => {
+  console.log(
+    "Photon Location Search:",
+    `${city}, ${country}`
+  );
+
+  const response = await requestGeocoder(
+    PHOTON_URL,
+    {
+      q: `${city}, ${country}`,
+      limit: 10,
+      lang: "en",
+    }
+  );
+
+  if (!Array.isArray(response.data?.features)) {
+    throw new Error("Invalid Photon response.");
+  }
+
+  const features = response.data.features;
+
+  for (const feature of features) {
+    const properties = feature.properties || {};
+
+    const coordinates =
+      feature.geometry?.coordinates;
+
+    if (
+      feature.geometry?.type !== "Point" ||
+      !Array.isArray(coordinates) ||
+      coordinates.length < 2
+    ) {
+      continue;
+    }
+
+    if (
+      !matchesCountry(
+        country,
+        properties.country,
+        properties.countrycode
+      )
+    ) {
+      continue;
+    }
+
+    const placeTypes = [
+      "city",
+      "town",
+      "village",
+      "hamlet",
+      "municipality",
+      "district",
+      "county",
+      "locality",
+    ];
+
+    const isPlace =
+      placeTypes.includes(properties.type) ||
+      (
+        properties.osm_key === "place" &&
+        placeTypes.includes(properties.osm_value)
+      ) ||
+      (
+        properties.osm_key === "boundary" &&
+        properties.osm_value === "administrative"
+      );
+
+    if (!isPlace) continue;
+
+    if (!matchesCity(city, properties.name)) {
+      continue;
+    }
+
+    const location = {
+      lat: coordinates[1],
+      lon: coordinates[0],
+
+      display_name: [
+        properties.name || city,
+        properties.state,
+        properties.country || country,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    };
+
+    if (!validCoordinates(location)) {
+      continue;
+    }
+
+    console.log(
+      "Photon Location Found:",
+      location.display_name
+    );
+
+    return location;
+  }
+
+  return null;
+};
+
+// Nominatim Geocoding
+const findLocationWithNominatim = async (
+  city,
+  country
+) => {
+  console.log(
+    "Nominatim Location Search:",
+    `${city}, ${country}`
+  );
+
+  const params = {
+    q: `${city}, ${country}`,
+    format: "jsonv2",
+    addressdetails: 1,
+    limit: 10,
+  };
+
+  const countryCode =
+    countryCodes[normalize(country)];
+
+  if (countryCode) {
+    params.countrycodes = countryCode;
+  }
+
+  const response = await requestGeocoder(
+    NOMINATIM_URL,
+    params
+  );
+
+  if (!Array.isArray(response.data)) {
+    throw new Error("Invalid Nominatim response.");
+  }
+
+  const results = response.data;
+
+  const location = results.find((item) => {
+    if (!validCoordinates(item)) {
+      return false;
+    }
+
+    const address = item.address || {};
+
+    const placeTypes = [
+      "city",
+      "town",
+      "village",
+      "hamlet",
+      "municipality",
+      "district",
+      "county",
+      "locality",
+      "city_district",
+    ];
+
+    const isPlace =
+      placeTypes.includes(item.addresstype) ||
+      placeTypes.includes(item.type) ||
+      (
+        item.category === "boundary" &&
+        item.type === "administrative"
+      );
+
+    return (
+      isPlace &&
+      matchesCountry(
+        country,
+        address.country,
+        address.country_code
+      ) &&
+      matchesCity(
+        city,
+        item.name ||
+          item.display_name?.split(",")[0]
+      )
+    );
+  });
+
+  if (location) {
+    console.log(
+      "Nominatim Location Found:",
+      location.display_name
+    );
+  }
+
+  return location || null;
+};
+
+// Provider Cooldown
+const providerCooldowns = new Map();
+
+const providerAvailable = (provider) =>
+  Date.now() >=
+  (providerCooldowns.get(provider) || 0);
+
+const handleProviderError = (provider, error) => {
+  const status = error.response?.status;
+
+  console.error(
+    `${provider} API Error:`,
+    status || error.code,
+    error.message
+  );
+
+  if ([401, 403, 429, 629].includes(status)) {
+    const retryAfter =
+      error.response?.headers?.["retry-after"];
+
+    const seconds = Number(retryAfter);
+
+    const retryDelay =
+      retryAfter && Number.isFinite(seconds)
+        ? seconds * 1000
+        : Date.parse(retryAfter) - Date.now();
+
+    const cooldown = Math.max(
+      5 * 60 * 1000,
+      Number.isFinite(retryDelay)
+        ? retryDelay
+        : 0
+    );
+
+    providerCooldowns.set(
+      provider,
+      Date.now() + cooldown
+    );
+  }
+};
+
+// Find Worldwide Location
 const findLocation = async (city, country) => {
   const normalizedCity = normalize(city);
+
   const normalizedCountry = normalize(country);
 
   const cacheKey =
-    `${normalizedCity}:${normalizedCountry}`;
+    `${normalizedCountry}:${normalizedCity}`;
 
   const cached = locationCache.get(cacheKey);
 
   if (
     cached &&
-    Date.now() - cached.timestamp < LOCATION_CACHE_TTL
+    Date.now() - cached.timestamp <
+      LOCATION_CACHE_TTL
   ) {
+    console.log("Using Cached Location");
+
     return cached.location;
   }
 
-  const countryCode =
-    countryCodes[normalizedCountry];
+  const cleanCity = cleanCityName(city);
 
-  const cleanCity = city
-    .replace(/\s+(district|tehsil)$/i, "")
-    .trim();
-
-  const searchQueries = [
-    `${city}, ${country}`,
-    `${cleanCity}, ${country}`,
+  const providers = [
+    {
+      name: "Photon",
+      search: findLocationWithPhoton,
+    },
+    {
+      name: "Nominatim",
+      search: findLocationWithNominatim,
+    },
   ];
 
-  const uniqueQueries = [...new Set(searchQueries)];
+  let providerFailed = false;
 
-  let lastError = null;
+  // Try Geocoding Providers
+  for (const provider of providers) {
+    if (!providerAvailable(provider.name)) {
+      providerFailed = true;
+      continue;
+    }
 
-  for (const searchQuery of uniqueQueries) {
     try {
-      console.log("Location Search:", searchQuery);
-
-      const params = {
-        q: searchQuery,
-        format: "jsonv2",
-        addressdetails: 1,
-        limit: 5,
-      };
-
-      if (countryCode) {
-        params.countrycodes = countryCode;
-      }
-
-      const response =
-        await requestNominatim(params);
-
-      const results = Array.isArray(response.data)
-        ? response.data
-        : [];
-
-      const location = results.find((item) => {
-        if (!validCoordinates(item)) {
-          return false;
-        }
-
-        const resultCountryCode = normalize(
-          item.address?.country_code
-        );
-
-        const resultCountry = normalize(
-          item.address?.country
-        );
-
-        if (countryCode) {
-          return resultCountryCode === countryCode;
-        }
-
-        return resultCountry === normalizedCountry;
-      });
-
-      if (location) {
-        console.log(
-          "Location Found:",
-          location.display_name
-        );
-
-        locationCache.set(cacheKey, {
-          location,
-          timestamp: Date.now(),
-        });
-
-        return location;
-      }
-    } catch (error) {
-      lastError = error;
-
-      console.error(
-        "Nominatim API Error:",
-        error.response?.status || error.code,
-        error.message
+      const location = await provider.search(
+        cleanCity,
+        country
       );
 
-      // Do not repeatedly request a blocked API
-      if (
-        [403, 429].includes(error.response?.status)
-      ) {
-        break;
+      if (location) {
+        return saveLocation(
+          cacheKey,
+          location
+        );
       }
+    } catch (error) {
+      providerFailed = true;
+
+      handleProviderError(
+        provider.name,
+        error
+      );
     }
   }
 
-  // Known Location Fallback
-  if (
-    normalizedCountry === "pakistan" &&
-    locationFallbacks[normalizedCity]
-  ) {
-    const location =
-      locationFallbacks[normalizedCity];
+  // Pakistan Location Fallback
+  if (normalizedCountry === "pakistan") {
+    const fallback =
+      locationFallbacks[normalizedCity] ||
+      locationFallbacks[normalize(cleanCity)];
 
-    console.log(
-      "Using Location Fallback:",
-      location.display_name
-    );
+    if (fallback) {
+      console.log(
+        "Using Location Fallback:",
+        fallback.display_name
+      );
 
-    locationCache.set(cacheKey, {
-      location,
-      timestamp: Date.now(),
-    });
-
-    return location;
+      return saveLocation(
+        cacheKey,
+        fallback
+      );
+    }
   }
 
-  if (lastError) {
+  if (providerFailed) {
     throw new Error(
       "Location service is temporarily unavailable. Please try again later."
     );
@@ -307,22 +593,28 @@ const findLocation = async (city, country) => {
 
 // Fetch Businesses from Overpass
 const fetchOverpassBusinesses = async (query) => {
-  let lastError;
-
   for (const apiUrl of OVERPASS_URLS) {
     try {
-      console.log("Trying Overpass API:", apiUrl);
+      console.log(
+        "Trying Overpass API:",
+        apiUrl
+      );
 
       const response = await axios.post(
         apiUrl,
+
         `data=${encodeURIComponent(query)}`,
+
         {
           headers: {
             "Content-Type":
               "application/x-www-form-urlencoded",
+
             Accept: "application/json",
+
             "User-Agent": USER_AGENT,
           },
+
           timeout: 35000,
         }
       );
@@ -332,7 +624,7 @@ const fetchOverpassBusinesses = async (query) => {
         response.data?.remark
       ) {
         throw new Error(
-          "Invalid or incomplete Overpass API response."
+          "Invalid or incomplete Overpass response."
         );
       }
 
@@ -342,21 +634,18 @@ const fetchOverpassBusinesses = async (query) => {
       );
 
       return response.data.elements;
+
     } catch (error) {
-      lastError = error;
+      const status = error.response?.status;
 
       console.error(
         "Overpass API Error:",
-        error.response?.status || error.code,
+        status || error.code,
         error.message
       );
 
-      // Stop on access restrictions
-      if (
-        [401, 403, 429].includes(
-          error.response?.status
-        )
-      ) {
+      // Respect Provider Access Restrictions
+      if ([401, 403, 429, 629].includes(status)) {
         break;
       }
 
@@ -391,17 +680,24 @@ const searchOpenStreetMap = async ({
     }
 
     country = country.trim();
+
     city = city.trim();
+
     niche = normalize(niche);
 
     // Check Supported Niche
-    const tag = nicheTags[niche];
-
-    if (!tag) {
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        nicheTags,
+        niche
+      )
+    ) {
       throw new Error(
         `Business niche "${niche}" is not supported yet.`
       );
     }
+
+    const tag = nicheTags[niche];
 
     // Find Location Coordinates
     const location = await findLocation(
@@ -416,6 +712,7 @@ const searchOpenStreetMap = async ({
     }
 
     const lat = Number(location.lat);
+
     const lon = Number(location.lon);
 
     console.log(
@@ -439,6 +736,7 @@ const searchOpenStreetMap = async ({
       await fetchOverpassBusinesses(query);
 
     return businesses;
+
   } catch (error) {
     console.error(
       "OpenStreetMap Error:",
