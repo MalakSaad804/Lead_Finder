@@ -34,7 +34,8 @@ app.use(helmet());
 // CORS Middleware
 const allowedOrigins = [
   "http://localhost:5173",
-  "https://lead-finder-frontend-ebon.vercel.app"
+  "https://lead-finder-project-nu.vercel.app",
+  "https://lead-finder-frontend-ebon.vercel.app",
 ];
 
 app.use(
@@ -44,6 +45,7 @@ app.use(
         return callback(null, true);
       }
 
+      console.error("Blocked CORS origin:", origin);
       return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
