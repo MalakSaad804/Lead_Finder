@@ -32,7 +32,7 @@ function Dashboard() {
 
   // Fetch Dashboard and Recent Leads
   const fetchDashboardData = async () => {
-    const token = localStorage.getItem("leadFinderToken");
+    const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
       setDashboardError(
@@ -97,7 +97,7 @@ function Dashboard() {
   const handleAddLead = async (e) => {
     e.preventDefault();
 
-    const token = localStorage.getItem("leadFinderToken");
+    const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
       setFormError(
