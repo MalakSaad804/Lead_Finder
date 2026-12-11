@@ -21,7 +21,7 @@ function AdminDashboard() {
       setLoading(true);
       setError("");
 
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       const response = await backendApi.get("/users/all", {
         headers: {
@@ -56,7 +56,7 @@ function AdminDashboard() {
       setUpdatingUser(user._id);
       setError("");
 
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       await backendApi.patch(
         `/users/${user._id}/status`,

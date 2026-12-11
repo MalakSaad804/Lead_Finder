@@ -164,7 +164,7 @@ function Search() {
 
   // Fetch Leads with Pagination
   const fetchLeads = async (page = 1) => {
-    const token = localStorage.getItem("leadFinderToken");
+    const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
       setError("Authentication token not found. Please login again.");
@@ -307,7 +307,7 @@ function Search() {
       place.id || `${place.name || "business"}-${index}`
     );
 
-    const token = localStorage.getItem("leadFinderToken");
+    const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
       setSaveMessages((previous) => ({
@@ -545,6 +545,7 @@ function Search() {
                     const leadKey = String(
                       place.id || `${place.name || "business"}-${index}`
                     );
+
                     const saveMessage = saveMessages[leadKey];
 
                     return (

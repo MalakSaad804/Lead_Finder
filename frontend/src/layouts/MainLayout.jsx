@@ -8,7 +8,8 @@ import Login from "../pages/Login";
 
 function MainLayout() {
   const { user } = useAuth();
-  const token = localStorage.getItem("leadFinderToken");
+
+  const token = sessionStorage.getItem("leadFinderToken");
 
   const isAuthenticated = Boolean(user && token);
 

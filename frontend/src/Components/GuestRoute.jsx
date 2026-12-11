@@ -5,7 +5,8 @@ import { useAuth } from "../context/AuthContext";
 
 function GuestRoute({ children }) {
   const { user } = useAuth();
-  const token = localStorage.getItem("leadFinderToken");
+
+  const token = sessionStorage.getItem("leadFinderToken");
 
   // Already logged-in users cannot access Login/Register
   if (user && token) {

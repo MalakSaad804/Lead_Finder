@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import backendApi from "../api/axios";
@@ -22,7 +22,7 @@ function Leads() {
       setLoading(true);
       setError("");
 
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       if (!token) {
         throw new Error("Please login again.");
@@ -116,7 +116,7 @@ function Leads() {
 
       setExporting(true);
 
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       if (!token) {
         throw new Error("Please login again.");
@@ -230,7 +230,7 @@ function Leads() {
       setUpdatingId(id);
       setError("");
 
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       const response = await backendApi.put(
         `/leads/${id}`,
@@ -268,7 +268,7 @@ function Leads() {
     if (!confirmed) return;
 
     try {
-      const token = localStorage.getItem("leadFinderToken");
+      const token = sessionStorage.getItem("leadFinderToken");
 
       await backendApi.delete(`/leads/${id}`, {
         headers: {
@@ -405,7 +405,7 @@ function Leads() {
             disabled={loading || exporting || newCsvLeads.length === 0}
             className="rounded-lg bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {exporting ? "Exporting..." : "↓ Download New CSV"}
+            {exporting ? "Exporting..." : "â†“ Download New CSV"}
           </button>
 
           <button
@@ -414,7 +414,7 @@ function Leads() {
             disabled={loading || exporting || newXlsxLeads.length === 0}
             className="rounded-lg bg-[#071B49] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123B7A] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {exporting ? "Exporting..." : "↓ Download New XLSX"}
+            {exporting ? "Exporting..." : "â†“ Download New XLSX"}
           </button>
 
         </div>
@@ -583,3 +583,4 @@ function Leads() {
 }
 
 export default Leads;
+

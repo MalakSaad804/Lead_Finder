@@ -1,24 +1,5 @@
 
-import axios from "axios";
+import backendApi from "./backendApi";
 
-const backendApi = axios.create({
-  baseURL: "http://localhost:5000/api",
-});
-
-// Automatically attach authentication token
-backendApi.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
-
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
-
+// Reuse the centralized backend API configuration
 export default backendApi;
