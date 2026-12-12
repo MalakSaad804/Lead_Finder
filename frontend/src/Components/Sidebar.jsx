@@ -1,6 +1,6 @@
 
 import React from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 
 import {
   LayoutDashboard,
@@ -9,7 +9,18 @@ import {
   History,
 } from "lucide-react";
 
+import { useAuth } from "../context/AuthContext";
+
 function Sidebar() {
+  const { user } = useAuth();
+
+  const navigate = useNavigate();
+
+  const token = sessionStorage.getItem("leadFinderToken");
+
+  const isAuthenticated = Boolean(user && token);
+
+  // Sidebar Menu Items
   const menuItems = [
     {
       name: "Dashboard",
@@ -33,6 +44,19 @@ function Sidebar() {
     },
   ];
 
+  // Handle Protected Navigation
+  const handleNavigation = (event, path) => {
+    if (!isAuthenticated) {
+      event.preventDefault();
+
+      navigate("/login", {
+        state: {
+          from: path,
+        },
+      });
+    }
+  };
+
   return (
     <aside className="w-64 bg-[#071B49] min-h-full p-5 hidden md:block">
 
@@ -43,27 +67,34 @@ function Sidebar() {
 
       {/* Navigation Links */}
       <nav className="space-y-2">
+
         {menuItems.map((item) => {
           const Icon = item.icon;
 
           return (
             <NavLink
               key={item.path}
-              to={item.path}
+              to={isAuthenticated ? item.path : "/login"}
               end={item.path === "/"}
+              onClick={(event) =>
+                handleNavigation(event, item.path)
+              }
               className={({ isActive }) =>
                 `flex items-center gap-3 px-4 py-3 rounded-lg font-semibold transition-all duration-300 ${
-                  isActive
+                  isAuthenticated && isActive
                     ? "bg-blue-600 text-white shadow-lg"
                     : "text-white hover:bg-blue-900"
                 }`
               }
             >
               <Icon size={21} strokeWidth={2} />
+
               <span>{item.name}</span>
+
             </NavLink>
           );
         })}
+
       </nav>
 
       {/* Information Card */}

@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 
 import React, { useEffect, useState } from "react";
 import StatCard from "../Components/StatCard";
@@ -15,6 +16,10 @@ const initialFormData = {
 
 function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const token = sessionStorage.getItem("leadFinderToken");
+  const isAuthenticated = Boolean(user && token);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -137,7 +142,7 @@ function Dashboard() {
   useEffect(() => {
     const controller = new AbortController();
 
-    if (user) {
+    if (isAuthenticated) {
       fetchDashboardData(controller.signal);
 
     } else {
@@ -159,7 +164,7 @@ function Dashboard() {
       controller.abort();
     };
 
-  }, [user]);
+  }, [user, isAuthenticated]);
 
   // Form Input Handler
   const handleChange = (e) => {
@@ -174,6 +179,11 @@ function Dashboard() {
   // Save Manual Lead
   const handleAddLead = async (e) => {
     e.preventDefault();
+
+    if (!isAuthenticated) {
+      navigate("/login", { state: { from: "/" } });
+      return;
+    }
 
     if (saving) return;
 
@@ -390,7 +400,7 @@ function Dashboard() {
       </div>
 
       {/* Dashboard Error */}
-      {dashboardError && (
+      {isAuthenticated && dashboardError && (
         <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
 
           <p>{dashboardError}</p>
@@ -414,7 +424,7 @@ function Dashboard() {
           <StatCard
             key={index}
             title={stat.title}
-            value={stat.value}
+            value={isAuthenticated ? stat.value : "—"}
           />
         ))}
 
@@ -437,8 +447,15 @@ function Dashboard() {
 
           <button
             type="button"
-            disabled={!user || saving}
+            disabled={saving}
             onClick={() => {
+              if (!isAuthenticated) {
+                navigate("/login", {
+                  state: { from: "/" },
+                });
+                return;
+              }
+
               setFormError("");
               setIsModalOpen(true);
             }}
@@ -450,7 +467,7 @@ function Dashboard() {
         </div>
 
         {/* Google Places Information */}
-        {recentLeads.some(isGoogleLead) && (
+        {isAuthenticated && recentLeads.some(isGoogleLead) && (
           <div className="border-b border-blue-100 bg-blue-50 px-6 py-3 text-sm text-[#071B49]">
             Google Places business details can be
             viewed using Load Business Details on
@@ -459,7 +476,21 @@ function Dashboard() {
         )}
 
         {/* Database Leads */}
-        {dashboardLoading ? (
+        {!isAuthenticated ? (
+          <div className="text-center py-10 text-gray-500">
+            <p>Please login to view your business leads.</p>
+
+            <button
+              type="button"
+              onClick={() => navigate("/login", {
+                state: { from: "/" },
+              })}
+              className="mt-4 rounded-lg bg-[#071B49] px-6 py-3 font-semibold text-white"
+            >
+              Login to Continue
+            </button>
+          </div>
+        ) : dashboardLoading ? (
           <div className="text-center py-10 text-gray-500">
             Loading leads...
           </div>
@@ -490,7 +521,7 @@ function Dashboard() {
 
       {/* Add Manual Lead Modal */}
       <ReusableModal
-        isOpen={isModalOpen}
+        isOpen={isAuthenticated && isModalOpen}
         onClose={() => {
           if (!saving) {
             setIsModalOpen(false);
@@ -610,7 +641,7 @@ function Dashboard() {
           {/* Save Button */}
           <button
             type="submit"
-            disabled={saving || !user}
+            disabled={saving || !isAuthenticated}
             className="w-full bg-[#071B49] text-white py-3 rounded-lg font-semibold hover:bg-blue-900 transition disabled:opacity-60"
           >
             {saving ? "Saving..." : "Save Lead"}

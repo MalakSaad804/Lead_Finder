@@ -1,24 +1,39 @@
 
-import { Navigate, Outlet } from "react-router-dom";
+import {
+  Navigate,
+  Outlet,
+  useLocation,
+} from "react-router-dom";
+
 import { useAuth } from "../context/AuthContext";
 
 function ProtectedRoute({ allowedRoles }) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
-  const token = sessionStorage.getItem("leadFinderToken");
+  const location = useLocation();
 
-  if (!user || !token) {
-    return <Navigate to="/login" replace />;
+  // Redirect Guest Users to Login
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location.pathname,
+        }}
+      />
+    );
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    if (user.role === "admin") {
-      return <Navigate to="/admin" replace />;
-    }
-
+  // Check User Permissions
+  if (
+    allowedRoles &&
+    !allowedRoles.includes(user.role)
+  ) {
     return <Navigate to="/" replace />;
   }
 
+  // Allow Authorized Users
   return <Outlet />;
 }
 
