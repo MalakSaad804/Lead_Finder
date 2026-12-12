@@ -6,15 +6,24 @@ const Lead = require("../models/Lead");
 // Create Export History
 const createExportHistory = async (req, res) => {
   try {
-    const { fileName, fileType, totalLeads, leadIds } = req.body;
+    const {
+      fileName,
+      fileType,
+      leadIds,
+    } = req.body || {};
 
-    if (!fileName || !fileType) {
+    // Validate File Name
+    if (
+      typeof fileName !== "string" ||
+      !fileName.trim()
+    ) {
       return res.status(400).json({
         success: false,
-        message: "File name and file type are required!",
+        message: "File name is required!",
       });
     }
 
+    // Validate File Type
     if (!["CSV", "XLSX"].includes(fileType)) {
       return res.status(400).json({
         success: false,
@@ -22,17 +31,21 @@ const createExportHistory = async (req, res) => {
       });
     }
 
-    const ids = leadIds || [];
-
-    if (!Array.isArray(ids)) {
+    // Validate Lead IDs
+    if (
+      !Array.isArray(leadIds) ||
+      leadIds.length === 0
+    ) {
       return res.status(400).json({
         success: false,
-        message: "leadIds must be an array!",
+        message: "At least one Lead ID is required!",
       });
     }
 
-    const invalidIds = ids.some(
-      (id) => !mongoose.Types.ObjectId.isValid(id)
+    const invalidIds = leadIds.some(
+      (id) =>
+        typeof id !== "string" ||
+        !mongoose.Types.ObjectId.isValid(id)
     );
 
     if (invalidIds) {
@@ -42,40 +55,114 @@ const createExportHistory = async (req, res) => {
       });
     }
 
-    const uniqueIds = [...new Set(ids.map(String))];
+    // Remove Duplicate IDs
+    const uniqueIds = [
+      ...new Set(
+        leadIds.map((id) => id.toLowerCase())
+      ),
+    ];
 
+    // Verify Lead Ownership
     const userLeads = await Lead.find({
-      _id: { $in: uniqueIds },
+      _id: {
+        $in: uniqueIds,
+      },
+
       user: req.user.id,
-    }).select("_id");
+    }).select("_id source googlePlaceId");
 
     if (userLeads.length !== uniqueIds.length) {
       return res.status(403).json({
         success: false,
-        message: "Some leads do not belong to your account!",
+        message:
+          "Some leads do not belong to your account!",
       });
     }
 
+    // Prevent Google Places Lead Export
+    const restrictedLeads = userLeads.filter(
+      (lead) =>
+        lead.source === "Google Places" ||
+        Boolean(lead.googlePlaceId)
+    );
+
+    if (restrictedLeads.length > 0) {
+      return res.status(403).json({
+        success: false,
+
+        message:
+          "Google Places leads are not eligible for CSV or XLSX export.",
+
+        restrictedCount: restrictedLeads.length,
+      });
+    }
+
+    // Check Previous Exports in Same Format
+    const previousExports =
+      await ExportHistory.find({
+        user: req.user.id,
+
+        fileType,
+
+        leadIds: {
+          $in: uniqueIds,
+        },
+      }).select("leadIds");
+
+    const previouslyExportedIds = new Set(
+      previousExports.flatMap((item) =>
+        (item.leadIds || []).map(
+          (id) => id.toString()
+        )
+      )
+    );
+
+    const duplicateIds = uniqueIds.filter(
+      (id) => previouslyExportedIds.has(id)
+    );
+
+    if (duplicateIds.length > 0) {
+      return res.status(409).json({
+        success: false,
+
+        message:
+          `Some leads have already been exported as ${fileType}. Please refresh your leads.`,
+
+        duplicateCount: duplicateIds.length,
+      });
+    }
+
+    // Save Export History
     const history = await ExportHistory.create({
       user: req.user.id,
-      fileName,
+
+      fileName: fileName.trim(),
+
       fileType,
-      totalLeads:
-        uniqueIds.length > 0
-          ? uniqueIds.length
-          : Number(totalLeads) || 0,
+
+      totalLeads: uniqueIds.length,
+
       leadIds: uniqueIds,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: "Export History Saved Successfully!",
+
+      message:
+        "Export History Saved Successfully!",
+
       history,
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error(
+      "Create Export History Error:",
+      error.message
+    );
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to save export history.",
     });
   }
 };
@@ -85,63 +172,97 @@ const getExportHistory = async (req, res) => {
   try {
     const history = await ExportHistory.find({
       user: req.user.id,
-    }).sort({ createdAt: -1 });
+    }).sort({
+      createdAt: -1,
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
+
       totalHistory: history.length,
+
       history,
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error(
+      "Get Export History Error:",
+      error.message
+    );
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to retrieve export history.",
     });
   }
 };
 
-// Get Exported Lead IDs Separately for CSV and XLSX
+// Get Exported Lead IDs Separately
+// for CSV and XLSX
 const getExportedLeadIds = async (req, res) => {
   try {
     const history = await ExportHistory.find({
       user: req.user.id,
     }).select("fileType leadIds");
 
+    // CSV Exported Lead IDs
     const csvExportedLeadIds = [
       ...new Set(
         history
-          .filter((item) => item.fileType === "CSV")
+          .filter(
+            (item) => item.fileType === "CSV"
+          )
           .flatMap((item) =>
-            (item.leadIds || []).map((id) => id.toString())
+            (item.leadIds || []).map(
+              (id) => id.toString()
+            )
           )
       ),
     ];
 
+    // XLSX Exported Lead IDs
     const xlsxExportedLeadIds = [
       ...new Set(
         history
-          .filter((item) => item.fileType === "XLSX")
+          .filter(
+            (item) => item.fileType === "XLSX"
+          )
           .flatMap((item) =>
-            (item.leadIds || []).map((id) => id.toString())
+            (item.leadIds || []).map(
+              (id) => id.toString()
+            )
           )
       ),
     ];
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
+
       csvExportedLeadIds,
+
       xlsxExportedLeadIds,
-      totalCSVExported: csvExportedLeadIds.length,
-      totalXLSXExported: xlsxExportedLeadIds.length,
+
+      totalCSVExported:
+        csvExportedLeadIds.length,
+
+      totalXLSXExported:
+        xlsxExportedLeadIds.length,
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error(
+      "Get Exported Lead IDs Error:",
+      error.message
+    );
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to retrieve exported lead IDs.",
     });
   }
 };
 
+// Export Controllers
 module.exports = {
   createExportHistory,
   getExportHistory,

@@ -4,9 +4,13 @@ const mongoose = require("mongoose");
 // Lead Schema
 const leadSchema = new mongoose.Schema(
   {
+    // Business Name
     name: {
       type: String,
-      required: true,
+      required: function () {
+        return this.source !== "Google Places";
+      },
+      default: "",
       trim: true,
     },
 
@@ -64,11 +68,21 @@ const leadSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // OpenStreetMap ID
-    osmId: {
+    // Google Place ID
+    googlePlaceId: {
       type: String,
+      required: function () {
+        return this.source === "Google Places";
+      },
       default: "",
       trim: true,
+    },
+
+    // Lead Data Source
+    source: {
+      type: String,
+      enum: ["Manual", "Google Places"],
+      default: "Manual",
     },
 
     // Lead Status
@@ -87,6 +101,22 @@ const leadSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+  }
+);
+
+// Prevent duplicate Google Places leads per user
+leadSchema.index(
+  {
+    user: 1,
+    googlePlaceId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      googlePlaceId: {
+        $gt: "",
+      },
+    },
   }
 );
 

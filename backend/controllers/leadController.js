@@ -3,12 +3,25 @@ const Lead = require("../models/Lead");
 
 // Normalize text for duplicate checking
 const normalizeText = (value = "") => {
-  return String(value)
+  return String(value ?? "")
     .toLowerCase()
-    .replace(/[^\w\s]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
 };
+
+// Escape regular expression characters
+const escapeRegex = (value = "") => {
+  return String(value).replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
+};
+
+// Validate required text
+const validText = (value) =>
+  typeof value === "string" &&
+  value.trim().length > 0;
 
 // Check whether a similar lead already exists
 const findDuplicateLead = async ({
@@ -21,9 +34,25 @@ const findDuplicateLead = async ({
 }) => {
   const filters = {
     user: userId,
-    country: new RegExp(`^${country.trim()}$`, "i"),
-    city: new RegExp(`^${city.trim()}$`, "i"),
-    niche: new RegExp(`^${niche.trim()}$`, "i"),
+
+    source: {
+      $ne: "Google Places",
+    },
+
+    country: new RegExp(
+      `^${escapeRegex(country.trim())}$`,
+      "i"
+    ),
+
+    city: new RegExp(
+      `^${escapeRegex(city.trim())}$`,
+      "i"
+    ),
+
+    niche: new RegExp(
+      `^${escapeRegex(niche.trim())}$`,
+      "i"
+    ),
   };
 
   if (excludeId) {
@@ -41,16 +70,37 @@ const findDuplicateLead = async ({
 // GET: Logged-in User's Leads
 const getLeads = async (req, res) => {
   try {
-    const { country, city, niche, status } = req.query;
+    const {
+      country,
+      city,
+      niche,
+      status,
+      source,
+    } = req.query;
 
     const filters = {
       user: req.user.id,
     };
 
-    if (country) filters.country = country;
-    if (city) filters.city = city;
-    if (niche) filters.niche = niche;
-    if (status) filters.status = status;
+    if (validText(country)) {
+      filters.country = country.trim();
+    }
+
+    if (validText(city)) {
+      filters.city = city.trim();
+    }
+
+    if (validText(niche)) {
+      filters.niche = niche.trim();
+    }
+
+    if (validText(status)) {
+      filters.status = status.trim();
+    }
+
+    if (validText(source)) {
+      filters.source = source.trim();
+    }
 
     const leads = await Lead.find(filters).sort({
       createdAt: -1,
@@ -61,15 +111,18 @@ const getLeads = async (req, res) => {
       totalLeads: leads.length,
       leads,
     });
+
   } catch (error) {
+    console.error("Get Leads Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to retrieve leads.",
     });
   }
 };
 
-// POST: Create Lead with Duplicate Detection
+// POST: Create Lead
 const createLead = async (req, res) => {
   try {
     const {
@@ -84,55 +137,141 @@ const createLead = async (req, res) => {
       latitude,
       longitude,
       mapLink,
-      osmId,
+      googlePlaceId,
+      source = "Manual",
     } = req.body;
 
-    if (!name || !country || !city || !niche) {
+    // Validate required search filters
+    if (
+      !validText(country) ||
+      !validText(city) ||
+      !validText(niche)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Name, country, city and niche are required.",
+        message:
+          "Country, city and niche are required.",
       });
     }
 
-    // Check duplicate for the logged-in user
-    const duplicate = await findDuplicateLead({
-      name,
-      country,
-      city,
-      niche,
-      userId: req.user.id,
-    });
-
-    if (duplicate) {
-      return res.status(409).json({
+    // Validate source
+    if (
+      !["Manual", "Google Places"].includes(source)
+    ) {
+      return res.status(400).json({
         success: false,
-        message: "This lead already exists in your account.",
-        lead: duplicate,
+        message: "Invalid lead source.",
       });
     }
 
-    const newLead = await Lead.create({
-      name,
-      country,
-      city,
-      niche,
+    const isGoogleLead =
+      source === "Google Places";
+
+    // Common lead information
+    const leadData = {
+      country: country.trim(),
+      city: city.trim(),
+      niche: niche.trim(),
       status: status || "New Lead",
-      address,
-      phone,
-      website,
-      latitude,
-      longitude,
-      mapLink,
-      osmId,
+      source,
       user: req.user.id,
-    });
+    };
+
+    // Google Places Lead
+    if (isGoogleLead) {
+      if (!validText(googlePlaceId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Google Place ID is required.",
+        });
+      }
+
+      const duplicate = await Lead.findOne({
+        user: req.user.id,
+        googlePlaceId: googlePlaceId.trim(),
+      });
+
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "This Google Places lead already exists in your account.",
+          lead: duplicate,
+        });
+      }
+
+      // Store Place ID and user-selected filters only
+      leadData.googlePlaceId = googlePlaceId.trim();
+
+    } else {
+      // Manual Lead
+      if (googlePlaceId) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Google Place ID requires Google Places source.",
+        });
+      }
+
+      if (!validText(name)) {
+        return res.status(400).json({
+          success: false,
+          message: "Business name is required.",
+        });
+      }
+
+      const duplicate = await findDuplicateLead({
+        name,
+        country,
+        city,
+        niche,
+        userId: req.user.id,
+      });
+
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "This lead already exists in your account.",
+          lead: duplicate,
+        });
+      }
+
+      Object.assign(leadData, {
+        name: name.trim(),
+        address: address || "",
+        phone: phone || "",
+        website: website || "",
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
+        mapLink: mapLink || "",
+      });
+    }
+
+    // Save lead to MongoDB
+    const newLead = await Lead.create(leadData);
 
     return res.status(201).json({
       success: true,
       message: "Lead Created Successfully!",
       lead: newLead,
     });
+
   } catch (error) {
+    console.error(
+      "Create Lead Error:",
+      error.message
+    );
+
+    // Handle duplicate Google Place ID
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This lead already exists in your account.",
+      });
+    }
+
     return res.status(400).json({
       success: false,
       message: error.message,
@@ -155,9 +294,9 @@ const updateLead = async (req, res) => {
       latitude,
       longitude,
       mapLink,
-      osmId,
     } = req.body;
 
+    // Find logged-in user's lead
     const existingLead = await Lead.findOne({
       _id: req.params.id,
       user: req.user.id,
@@ -170,61 +309,126 @@ const updateLead = async (req, res) => {
       });
     }
 
-    const updatedValues = {
-      name: name ?? existingLead.name,
-      country: country ?? existingLead.country,
-      city: city ?? existingLead.city,
-      niche: niche ?? existingLead.niche,
-    };
-
-    const duplicate = await findDuplicateLead({
-      ...updatedValues,
-      userId: req.user.id,
-      excludeId: req.params.id,
-    });
-
-    if (duplicate) {
-      return res.status(409).json({
+    // Prevent changing lead identity or source
+    if (
+      req.body.source !== undefined ||
+      req.body.googlePlaceId !== undefined
+    ) {
+      return res.status(400).json({
         success: false,
-        message: "Another lead with these details already exists.",
+        message:
+          "Lead source and Google Place ID cannot be changed.",
       });
     }
 
-    const allowedUpdates = {};
+    // Update lead status
+    if (status !== undefined) {
+      existingLead.status = status;
+    }
 
-    if (name !== undefined) allowedUpdates.name = name;
-    if (country !== undefined) allowedUpdates.country = country;
-    if (city !== undefined) allowedUpdates.city = city;
-    if (niche !== undefined) allowedUpdates.niche = niche;
-    if (status !== undefined) allowedUpdates.status = status;
-    if (address !== undefined) allowedUpdates.address = address;
-    if (phone !== undefined) allowedUpdates.phone = phone;
-    if (website !== undefined) allowedUpdates.website = website;
-    if (latitude !== undefined) allowedUpdates.latitude = latitude;
-    if (longitude !== undefined) allowedUpdates.longitude = longitude;
-    if (mapLink !== undefined) allowedUpdates.mapLink = mapLink;
-    if (osmId !== undefined) allowedUpdates.osmId = osmId;
+    // Google Places Lead
+    if (existingLead.source === "Google Places") {
+      // Allow status updates only
+      const restrictedFields = [
+        name,
+        country,
+        city,
+        niche,
+        address,
+        phone,
+        website,
+        latitude,
+        longitude,
+        mapLink,
+      ];
 
-    const updatedLead = await Lead.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        user: req.user.id,
-      },
-      {
-        $set: allowedUpdates,
-      },
-      {
-        new: true,
-        runValidators: true,
+      if (
+        restrictedFields.some(
+          (value) => value !== undefined
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Only status updates are allowed for Google Places leads.",
+        });
       }
-    );
+
+    } else {
+      // Manual Lead
+      const updatedValues = {
+        name: name ?? existingLead.name,
+        country: country ?? existingLead.country,
+        city: city ?? existingLead.city,
+        niche: niche ?? existingLead.niche,
+      };
+
+      if (
+        !validText(updatedValues.name) ||
+        !validText(updatedValues.country) ||
+        !validText(updatedValues.city) ||
+        !validText(updatedValues.niche)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Name, country, city and niche are required.",
+        });
+      }
+
+      // Check duplicate manual leads
+      const duplicate = await findDuplicateLead({
+        ...updatedValues,
+        userId: req.user.id,
+        excludeId: req.params.id,
+      });
+
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Another lead with these details already exists.",
+        });
+      }
+
+      // Allowed manual lead updates
+      const allowedUpdates = {
+        name,
+        country,
+        city,
+        niche,
+        address,
+        phone,
+        website,
+        latitude,
+        longitude,
+        mapLink,
+      };
+
+      for (const [key, value] of Object.entries(
+        allowedUpdates
+      )) {
+        if (value !== undefined) {
+          existingLead[key] = value;
+        }
+      }
+    }
+
+    // Save with schema validation
+    const updatedLead = await existingLead.save();
 
     return res.status(200).json({
       success: true,
       message: "Lead Updated Successfully!",
       lead: updatedLead,
     });
+
   } catch (error) {
+    console.error(
+      "Update Lead Error:",
+      error.message
+    );
+
     return res.status(400).json({
       success: false,
       message: error.message,
@@ -251,10 +455,16 @@ const deleteLead = async (req, res) => {
       success: true,
       message: "Lead Deleted Successfully!",
     });
+
   } catch (error) {
+    console.error(
+      "Delete Lead Error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to delete lead.",
     });
   }
 };

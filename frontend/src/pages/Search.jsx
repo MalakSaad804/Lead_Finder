@@ -1,24 +1,21 @@
-
+﻿
 import { useState, useRef, useEffect } from "react";
 import useSearch from "../hooks/useSearch";
 import useCountries from "../hooks/useCountries";
 import useCities from "../hooks/useCities";
 import backendApi from "../api/backendApi";
 
-// Pagination defaults
 const DEFAULT_LIMIT = 20;
 
-// Initial Pagination
 const getInitialPagination = () => ({
   page: 1,
   limit: DEFAULT_LIMIT,
-  total: 0,
-  totalPages: 0,
+  nextPageToken: null,
   hasNextPage: false,
   hasPrevPage: false,
 });
 
-// Custom Dropdown Component
+// Searchable Dropdown Component
 function CustomDropdown({
   label,
   value,
@@ -28,8 +25,29 @@ function CustomDropdown({
   disabled = false,
 }) {
   const [open, setOpen] = useState(false);
-  const dropdownRef = useRef(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isScrolled, setIsScrolled] = useState(false);
 
+  const optionsRef = useRef(null);
+  const dropdownRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const filteredOptions = options.filter((option) =>
+    String(option)
+      .toLowerCase()
+      .startsWith(searchTerm.trim().toLowerCase())
+  );
+
+  // Reset scrolling
+  useEffect(() => {
+    setIsScrolled(false);
+
+    if (optionsRef.current) {
+      optionsRef.current.scrollTop = 0;
+    }
+  }, [open, searchTerm, disabled]);
+
+  // Close dropdown on outside click
   useEffect(() => {
     const handleOutsideClick = (event) => {
       if (
@@ -37,18 +55,49 @@ function CustomDropdown({
         !dropdownRef.current.contains(event.target)
       ) {
         setOpen(false);
+        setSearchTerm("");
       }
     };
 
-    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener(
+      "mousedown",
+      handleOutsideClick
+    );
 
     return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener(
+        "mousedown",
+        handleOutsideClick
+      );
     };
   }, []);
 
+  // Focus search input
+  useEffect(() => {
+    if (open && !disabled) {
+      inputRef.current?.focus();
+    }
+  }, [open, disabled]);
+
+  // Close dropdown when disabled
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false);
+      setSearchTerm("");
+    }
+  }, [disabled]);
+
+  const handleSelect = (option) => {
+    onChange(option);
+    setOpen(false);
+    setSearchTerm("");
+  };
+
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div
+      ref={dropdownRef}
+      className={`relative ${open ? "z-50" : "z-0"}`}
+    >
       <label className="mb-2 block text-sm font-semibold text-[#071B49]">
         {label}
       </label>
@@ -56,59 +105,129 @@ function CustomDropdown({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setOpen(!open)}
-        className={`flex w-full items-center justify-between rounded-lg border border-blue-200 bg-white px-4 py-3 text-left text-sm ${
-          disabled
-            ? "cursor-not-allowed bg-gray-100 text-gray-400"
-            : "text-[#071B49] hover:border-[#071B49]"
-        }`}
+        aria-expanded={open}
+        onClick={() => {
+          setSearchTerm("");
+          setOpen(!open);
+        }}
+        className="flex w-full items-center justify-between rounded-lg border border-blue-200 bg-white px-4 py-3 text-left text-sm text-[#071B49] disabled:opacity-50"
       >
         <span>{value || placeholder}</span>
-        <span className="text-xs">▼</span>
+
+        <span>{open ? "▲" : "▼"}</span>
       </button>
 
       {open && !disabled && (
-        <div className="absolute z-50 mt-2 max-h-56 w-full overflow-y-auto rounded-lg border border-blue-200 bg-white shadow-lg">
-          <button
-            type="button"
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-            className="w-full px-4 py-3 text-left text-sm text-gray-500 hover:bg-blue-50"
+        <div
+          className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-xl border border-blue-200 shadow-xl"
+          style={{ backgroundColor: "#ffffff" }}
+        >
+          {/* Fixed Search Input */}
+          <div
+            className="border-b border-blue-100 p-3"
+            style={{ backgroundColor: "#ffffff" }}
           >
-            {placeholder}
-          </button>
-
-          {options.length > 0 ? (
-            options.map((option, index) => (
-              <button
-                key={`${option}-${index}`}
-                type="button"
-                onClick={() => {
-                  onChange(option);
+            <input
+              ref={inputRef}
+              type="text"
+              autoComplete="off"
+              value={searchTerm}
+              aria-label={`Search ${label}`}
+              placeholder={`Search ${label
+                .replace("Select ", "")
+                .toLowerCase()}...`}
+              onChange={(e) =>
+                setSearchTerm(e.target.value)
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
                   setOpen(false);
-                }}
-                className={`w-full px-4 py-3 text-left text-sm hover:bg-blue-50 ${
-                  value === option
-                    ? "bg-[#071B49] text-white hover:bg-[#123B7A]"
-                    : "text-[#071B49]"
-                }`}
-              >
-                {option}
-              </button>
-            ))
-          ) : (
-            <p className="px-4 py-3 text-sm text-gray-400">
-              No options available
-            </p>
-          )}
+                  setSearchTerm("");
+                }
+
+                if (e.key === "Enter") {
+                  e.preventDefault();
+
+                  if (filteredOptions.length > 0) {
+                    handleSelect(filteredOptions[0]);
+                  }
+                }
+              }}
+              className="w-full rounded-lg border border-blue-200 bg-white px-3 py-3 text-sm text-[#071B49] outline-none focus:border-[#071B49]"
+            />
+          </div>
+
+          {/* Scrollable Options */}
+          <div className="relative">
+
+            {/* Black Gradient and Blur */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 right-0 top-0 z-20 transition-opacity duration-200"
+              style={{
+                height: "32px",
+                opacity: isScrolled ? 1 : 0,
+                background:
+                  "linear-gradient(to bottom, rgba(0,0,0,0.65), transparent)",
+                backdropFilter: "blur(3px)",
+                WebkitBackdropFilter: "blur(3px)",
+                maskImage:
+                  "linear-gradient(to bottom, black, transparent)",
+              }}
+            />
+
+            <div
+              ref={optionsRef}
+              onScroll={(e) =>
+                setIsScrolled(
+                  e.currentTarget.scrollTop > 0
+                )
+              }
+              className="max-h-56 overflow-y-auto overscroll-contain"
+              style={{
+                backgroundColor: "#ffffff",
+                maxHeight: "224px",
+                overflowY: "auto",
+                overflowX: "hidden",
+              }}
+            >
+              {filteredOptions.length > 0 ? (
+                filteredOptions.map((option, index) => (
+                  <button
+                    key={`${option}-${index}`}
+                    type="button"
+                    onClick={() =>
+                      handleSelect(option)
+                    }
+                    className={`block w-full px-4 py-3 text-left text-sm ${
+                      value === option
+                        ? "bg-[#071B49] text-white"
+                        : "bg-white text-[#071B49] hover:bg-blue-50"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))
+              ) : (
+                <p className="p-4 text-center text-sm text-gray-500">
+                  No results found
+                </p>
+              )}
+            </div>
+
+          </div>
+
+          {/* Options Counter */}
+          <div className="border-t border-blue-100 bg-gray-50 px-4 py-2 text-xs text-gray-500">
+            {filteredOptions.length} options available
+          </div>
         </div>
       )}
     </div>
   );
 }
 
+// Main Search Page
 function Search() {
   const {
     filters,
@@ -133,22 +252,28 @@ function Search() {
     error: citiesError,
   } = useCities(filters.country);
 
+  // Search States
   const [leads, setLeads] = useState([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Add Lead state
+  // Add Lead States
   const [savingLeadId, setSavingLeadId] = useState("");
   const [saveMessages, setSaveMessages] = useState({});
 
-  // Pagination state
+  // Google Places Pagination
   const [currentPage, setCurrentPage] = useState(1);
+
+  const pageTokens = useRef({
+    1: null,
+  });
 
   const [pagination, setPagination] = useState(
     getInitialPagination
   );
 
+  // Business Niches
   const niches = [
     "Restaurant",
     "Real Estate",
@@ -157,12 +282,16 @@ function Search() {
     "Hospital",
   ];
 
-  // Clear Previous Search Results
+  // Clear Previous Results
   const clearSearchResults = () => {
     setLeads([]);
     setCurrentPage(1);
     setPagination(getInitialPagination());
     setSaveMessages({});
+
+    pageTokens.current = {
+      1: null,
+    };
   };
 
   // Country Change
@@ -196,9 +325,11 @@ function Search() {
     setError("");
   };
 
-  // Fetch Leads with Pagination
+  // Fetch Google Places Businesses
   const fetchLeads = async (page = 1) => {
-    const token = sessionStorage.getItem("leadFinderToken");
+    const token = sessionStorage.getItem(
+      "leadFinderToken"
+    );
 
     if (!token) {
       clearSearchResults();
@@ -209,6 +340,18 @@ function Search() {
 
       setSearched(true);
       setLoading(false);
+
+      return;
+    }
+
+    // Get Google Places Page Token
+    const pageToken = pageTokens.current[page];
+
+    if (page > 1 && !pageToken) {
+      setError(
+        "Pagination token is missing. Please search again."
+      );
+
       return;
     }
 
@@ -217,51 +360,84 @@ function Search() {
       setError("");
       setSearched(true);
 
-      const response = await backendApi.get("/google-places", {
-        params: {
-          country: filters.country,
-          city: filters.city,
-          niche: filters.niche,
-          page,
-          limit: DEFAULT_LIMIT,
-        },
+      const params = {
+        country: filters.country,
+        city: filters.city,
+        niche: filters.niche,
+        page,
+        limit: DEFAULT_LIMIT,
+      };
 
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      if (pageToken) {
+        params.pageToken = pageToken;
+      }
+
+      const response = await backendApi.get(
+        "/google-places",
+        {
+          params,
+
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       if (response.data.success === false) {
         throw new Error(
           response.data.message ||
-          "Unable to search businesses."
+            "Unable to search Google Places businesses."
         );
       }
 
-      setLeads(response.data.data || []);
+      const businesses = Array.isArray(
+        response.data.data
+      )
+        ? response.data.data
+        : [];
 
-      setPagination(
-        response.data.pagination ||
-          getInitialPagination()
-      );
+      const paginationData =
+        response.data.pagination || {};
 
-      setCurrentPage(
-        response.data.pagination?.page || page
-      );
+      const nextPageToken =
+        paginationData.nextPageToken || null;
+
+      // Save token for next page
+      if (nextPageToken) {
+        pageTokens.current[page + 1] =
+          nextPageToken;
+      } else {
+        delete pageTokens.current[page + 1];
+      }
+
+      setLeads(businesses);
+
+      setCurrentPage(page);
+
+      setPagination({
+        page,
+
+        limit: DEFAULT_LIMIT,
+
+        nextPageToken,
+
+        hasNextPage: Boolean(nextPageToken),
+
+        hasPrevPage: page > 1,
+      });
 
     } catch (err) {
       console.error(
-        "OpenStreetMap Search Error:",
-        err
+        "Google Places Search Error:",
+        err.response?.status || err.message
       );
 
-      // Clear previous results and business count
       clearSearchResults();
 
       setError(
         err.response?.data?.message ||
-        err.message ||
-        "Unable to search businesses. Please try again."
+          err.message ||
+          "Unable to search businesses. Please try again."
       );
 
     } finally {
@@ -275,8 +451,8 @@ function Search() {
 
     if (loading || savingLeadId) return;
 
-    // Reset previous search before new search
     clearSearchResults();
+
     setError("");
 
     if (
@@ -289,6 +465,7 @@ function Search() {
       );
 
       setSearched(true);
+
       return;
     }
 
@@ -299,10 +476,23 @@ function Search() {
   const handlePageChange = (page) => {
     if (
       page < 1 ||
-      page > pagination.totalPages ||
       page === currentPage ||
       loading ||
       savingLeadId
+    ) {
+      return;
+    }
+
+    if (
+      page > currentPage &&
+      !pagination.hasNextPage
+    ) {
+      return;
+    }
+
+    if (
+      page > 1 &&
+      !pageTokens.current[page]
     ) {
       return;
     }
@@ -315,62 +505,100 @@ function Search() {
     if (loading || savingLeadId) return;
 
     resetFilters();
+
     clearSearchResults();
 
     setSearched(false);
     setError("");
   };
 
-  // Get Map Link
+  // Generate Google Maps Link
   const getMapLink = (place) => {
     if (place.mapLink) {
       try {
         const url = new URL(place.mapLink);
 
+        const allowedHosts = [
+          "maps.google.com",
+          "www.google.com",
+          "google.com",
+          "maps.app.goo.gl",
+        ];
+
         if (
           url.protocol === "https:" &&
-          url.hostname === "www.openstreetmap.org"
+          allowedHosts.includes(url.hostname)
         ) {
           return url.href;
         }
       } catch {
-        // Use coordinates below if mapLink is invalid
+        // Use Place ID fallback
       }
     }
 
-    const latitude = Number(place.latitude);
-    const longitude = Number(place.longitude);
+    const placeId =
+      place.googlePlaceId || place.id;
 
-    if (
-      Number.isFinite(latitude) &&
-      Number.isFinite(longitude) &&
-      latitude >= -90 &&
-      latitude <= 90 &&
-      longitude >= -180 &&
-      longitude <= 180
-    ) {
-      return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=18/${latitude}/${longitude}`;
+    if (placeId) {
+      const query = encodeURIComponent(
+        place.name || "Business"
+      );
+
+      return `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${encodeURIComponent(
+        placeId
+      )}`;
     }
 
     return "";
   };
 
-  // Save Business as Lead
-  const handleAddLead = async (place, index) => {
-    if (savingLeadId) return;
+  // Validate Website Link
+  const getWebsiteLink = (website) => {
+    if (!website) return "";
 
-    const leadKey = String(
-      place.id || `${place.name || "business"}-${index}`
+    try {
+      const url = new URL(website);
+
+      if (
+        ["http:", "https:"].includes(
+          url.protocol
+        )
+      ) {
+        return url.href;
+      }
+    } catch {
+      return "";
+    }
+
+    return "";
+  };
+
+  // Save Google Places Lead
+  const handleAddLead = async (place) => {
+    if (savingLeadId || loading) return;
+
+    const googlePlaceId =
+      place.googlePlaceId || place.id;
+
+    if (!googlePlaceId) {
+      setError("Google Place ID is missing.");
+      return;
+    }
+
+    const leadKey = String(googlePlaceId);
+
+    const token = sessionStorage.getItem(
+      "leadFinderToken"
     );
-
-    const token = sessionStorage.getItem("leadFinderToken");
 
     if (!token) {
       setSaveMessages((previous) => ({
         ...previous,
+
         [leadKey]: {
           type: "error",
-          text: "Please login again. Authentication token not found.",
+          text:
+            "Please login again. Authentication token not found.",
         },
       }));
 
@@ -385,41 +613,34 @@ function Search() {
         [leadKey]: null,
       }));
 
-      const latitude = Number(place.latitude);
-      const longitude = Number(place.longitude);
-
+      // Save Place ID and user-selected filters
       const payload = {
-        name: place.name || "",
+        googlePlaceId: String(googlePlaceId),
+
+        source: "Google Places",
+
         country: filters.country,
+
         city: filters.city,
+
         niche: filters.niche,
-        address: place.address || "",
-        phone: place.phone || "",
-        website: place.website || "",
 
-        latitude: Number.isFinite(latitude)
-          ? latitude
-          : null,
-
-        longitude: Number.isFinite(longitude)
-          ? longitude
-          : null,
-
-        mapLink: getMapLink(place),
-
-        osmId: place.id
-          ? String(place.id)
-          : "",
+        status: "New Lead",
       };
 
-      await backendApi.post("/leads", payload, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      await backendApi.post(
+        "/leads",
+        payload,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       setSaveMessages((previous) => ({
         ...previous,
+
         [leadKey]: {
           type: "success",
           text: "Lead saved successfully!",
@@ -427,15 +648,21 @@ function Search() {
       }));
 
     } catch (err) {
-      console.error("Save Lead Error:", err);
+      console.error(
+        "Save Lead Error:",
+        err.response?.status || err.message
+      );
 
       const isDuplicate =
         err.response?.status === 409;
 
       setSaveMessages((previous) => ({
         ...previous,
+
         [leadKey]: {
-          type: isDuplicate ? "warning" : "error",
+          type: isDuplicate
+            ? "warning"
+            : "error",
 
           text: isDuplicate
             ? "This business is already saved in My Leads."
@@ -451,17 +678,20 @@ function Search() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+
       <div className="mx-auto max-w-7xl">
 
         {/* Page Heading */}
         <div className="mb-8">
+
           <h1 className="text-3xl font-bold text-[#071B49]">
             Search Leads
           </h1>
 
           <p className="mt-2 text-gray-600">
-            Find businesses using OpenStreetMap.
+            Find businesses using Google Places API.
           </p>
+
         </div>
 
         {/* Countries Loading */}
@@ -474,6 +704,7 @@ function Search() {
         {/* Countries Error */}
         {countriesError && (
           <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
+
             <p className="font-semibold text-red-600">
               {countriesError}
             </p>
@@ -485,10 +716,11 @@ function Search() {
             >
               Try Again
             </button>
+
           </div>
         )}
 
-        {/* Search Form */}
+        {/* Search Filters */}
         <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm md:p-8">
 
           <h2 className="mb-6 text-xl font-bold text-[#071B49]">
@@ -499,6 +731,7 @@ function Search() {
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
 
+              {/* Country Dropdown */}
               <CustomDropdown
                 label="Select Country"
                 value={filters.country}
@@ -515,6 +748,7 @@ function Search() {
                 onChange={handleCountryChange}
               />
 
+              {/* City Dropdown */}
               <CustomDropdown
                 label="Select City"
                 value={filters.city}
@@ -537,6 +771,7 @@ function Search() {
                 onChange={handleCityChange}
               />
 
+              {/* Business Niche Dropdown */}
               <CustomDropdown
                 label="Business Niche"
                 value={filters.niche}
@@ -564,7 +799,7 @@ function Search() {
               </p>
             )}
 
-            {/* Buttons */}
+            {/* Search Buttons */}
             <div className="mt-8 flex flex-wrap gap-4">
 
               <button
@@ -596,54 +831,71 @@ function Search() {
               </button>
 
             </div>
+
           </form>
+
         </div>
 
-        {/* Search Results */}
+        {/* Google Places Results */}
         {searched && (
           <div className="mt-8">
 
+            {/* Results Heading */}
             <div className="mb-5">
 
               <h2 className="text-xl font-bold text-[#071B49]">
-                OpenStreetMap Results
+                Google Places Results
               </h2>
+
+              {/* Google Maps Attribution */}
+              <p
+                className="mt-2 text-sm font-medium text-gray-700"
+                translate="no"
+              >
+                Google Maps
+              </p>
 
               <p className="mt-1 text-sm text-gray-500">
                 {loading
                   ? "Searching businesses..."
                   : error
                   ? "Search unsuccessful"
-                  : `${pagination.total} businesses found`}
+                  : `${leads.length} businesses on this page`}
               </p>
 
             </div>
 
-            {/* Error */}
+            {/* Error Message */}
             {error && (
               <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-600">
                 {error}
               </div>
             )}
 
-            {/* Loading */}
+            {/* Loading Message */}
             {loading && (
               <div className="rounded-lg border border-blue-100 bg-white p-6 text-center text-[#071B49]">
-                Loading businesses...
+                Loading Google Places businesses...
               </div>
             )}
 
-            {/* Business Cards */}
-            {!loading && !error && leads.length > 0 && (
+            {/* Business Results */}
+            {!loading && !error && (
               <>
+
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
                   {leads.map((place, index) => {
-                    const mapLink = getMapLink(place);
+                    const mapLink =
+                      getMapLink(place);
+
+                    const websiteLink =
+                      getWebsiteLink(place.website);
 
                     const leadKey = String(
-                      place.id ||
-                      `${place.name || "business"}-${index}`
+                      place.googlePlaceId ||
+                        place.id ||
+                        `business-${index}`
                     );
 
                     const saveMessage =
@@ -655,59 +907,89 @@ function Search() {
                         className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm transition hover:shadow-md"
                       >
 
+                        {/* Business Name */}
                         <h3 className="text-lg font-bold text-[#071B49]">
                           {place.name ||
                             "Business Name Unavailable"}
                         </h3>
 
+                        {/* Business Status */}
+                        {place.businessStatus && (
+                          <div className="mt-2">
+
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                                place.businessStatus ===
+                                "OPERATIONAL"
+                                  ? "bg-green-100 text-green-700"
+                                  : "bg-amber-100 text-amber-700"
+                              }`}
+                            >
+                              {place.businessStatus.replace(
+                                /_/g,
+                                " "
+                              )}
+                            </span>
+
+                          </div>
+                        )}
+
+                        {/* Business Information */}
                         <div className="mt-4 space-y-3 text-sm text-gray-600">
 
                           <p>
                             <strong className="text-[#071B49]">
                               Address:
                             </strong>{" "}
+
                             {place.address ||
                               "Address not listed"}
                           </p>
 
                           <p>
                             <strong className="text-[#071B49]">
-                              Country:
+                              Country Filter:
                             </strong>{" "}
+
                             {filters.country}
                           </p>
 
                           <p>
                             <strong className="text-[#071B49]">
-                              City:
+                              City Filter:
                             </strong>{" "}
+
                             {filters.city}
                           </p>
 
                           <p>
                             <strong className="text-[#071B49]">
-                              Niche:
+                              Business Niche:
                             </strong>{" "}
+
                             {filters.niche}
                           </p>
 
+                          {/* Phone Number */}
                           {place.phone && (
                             <p>
                               <strong className="text-[#071B49]">
                                 Phone:
                               </strong>{" "}
+
                               {place.phone}
                             </p>
                           )}
 
-                          {place.website && (
+                          {/* Business Website */}
+                          {websiteLink && (
                             <p>
                               <strong className="text-[#071B49]">
                                 Website:
                               </strong>{" "}
 
                               <a
-                                href={place.website}
+                                href={websiteLink}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="break-all text-blue-600 hover:underline"
@@ -717,14 +999,44 @@ function Search() {
                             </p>
                           )}
 
-                          <p>
-                            <strong className="text-[#071B49]">
-                              Location:
-                            </strong>{" "}
-                            {place.latitude}, {place.longitude}
-                          </p>
+                          {/* Google Rating */}
+                          {place.rating != null && (
+                            <p>
+                              <strong className="text-[#071B49]">
+                                Rating:
+                              </strong>{" "}
 
-                          {/* View Map */}
+                              <span className="font-semibold text-amber-600">
+                                ★ {place.rating} / 5
+                              </span>
+                            </p>
+                          )}
+
+                          {/* Total Reviews */}
+                          {place.userRatingCount != null && (
+                            <p>
+                              <strong className="text-[#071B49]">
+                                Reviews:
+                              </strong>{" "}
+
+                              {place.userRatingCount}
+                            </p>
+                          )}
+
+                          {/* Coordinates */}
+                          {place.latitude != null &&
+                            place.longitude != null && (
+                              <p>
+                                <strong className="text-[#071B49]">
+                                  Location:
+                                </strong>{" "}
+
+                                {place.latitude},{" "}
+                                {place.longitude}
+                              </p>
+                            )}
+
+                          {/* Google Maps Button */}
                           {mapLink && (
                             <div className="border-t border-blue-100 pt-4">
 
@@ -734,8 +1046,11 @@ function Search() {
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center justify-center rounded-lg bg-[#071B49] px-5 py-2.5 font-semibold text-white transition hover:bg-[#123B7A]"
                               >
-                                View Map
-                                <span className="ml-2">↗</span>
+                                View Google Maps
+
+                                <span className="ml-2">
+                                  ↗
+                                </span>
                               </a>
 
                             </div>
@@ -747,22 +1062,32 @@ function Search() {
                             <button
                               type="button"
                               onClick={() =>
-                                handleAddLead(place, index)
+                                handleAddLead(place)
                               }
-                              disabled={!!savingLeadId}
+                              disabled={
+                                !!savingLeadId ||
+                                loading ||
+                                saveMessage?.type ===
+                                  "success"
+                              }
                               className="rounded-lg bg-[#071B49] px-5 py-2.5 font-semibold text-white transition hover:bg-[#123B7A] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {savingLeadId === leadKey
                                 ? "Saving..."
+                                : saveMessage?.type ===
+                                  "success"
+                                ? "Lead Saved"
                                 : "Add Lead"}
                             </button>
 
                             {saveMessage && (
                               <p
                                 className={`mt-2 text-sm font-medium ${
-                                  saveMessage.type === "success"
+                                  saveMessage.type ===
+                                  "success"
                                     ? "text-green-600"
-                                    : saveMessage.type === "warning"
+                                    : saveMessage.type ===
+                                      "warning"
                                     ? "text-amber-600"
                                     : "text-red-600"
                                 }`}
@@ -774,31 +1099,37 @@ function Search() {
                           </div>
 
                         </div>
+
                       </div>
                     );
                   })}
 
                 </div>
 
-                {/* Pagination Controls */}
-                {pagination.totalPages > 1 && (
+                {/* Google Places Pagination */}
+                {(pagination.hasNextPage ||
+                  currentPage > 1) && (
                   <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-xl border border-blue-100 bg-white p-5 sm:flex-row">
 
                     <p className="text-sm font-medium text-[#071B49]">
-                      Page {currentPage} of{" "}
-                      {pagination.totalPages}
+
+                      Page {currentPage}
 
                       <span className="ml-2 text-gray-500">
-                        ({pagination.total} total leads)
+                        ({leads.length} businesses)
                       </span>
+
                     </p>
 
                     <div className="flex flex-wrap items-center gap-2">
 
+                      {/* Previous Page */}
                       <button
                         type="button"
                         onClick={() =>
-                          handlePageChange(currentPage - 1)
+                          handlePageChange(
+                            currentPage - 1
+                          )
                         }
                         disabled={
                           loading ||
@@ -810,14 +1141,18 @@ function Search() {
                         Previous
                       </button>
 
+                      {/* Current Page */}
                       <span className="rounded-lg bg-[#071B49] px-4 py-2 text-sm font-bold text-white">
                         {currentPage}
                       </span>
 
+                      {/* Next Page */}
                       <button
                         type="button"
                         onClick={() =>
-                          handlePageChange(currentPage + 1)
+                          handlePageChange(
+                            currentPage + 1
+                          )
                         }
                         disabled={
                           loading ||
@@ -830,30 +1165,35 @@ function Search() {
                       </button>
 
                     </div>
+
                   </div>
                 )}
+
               </>
             )}
 
-            {/* No Results */}
-            {!loading && !error && leads.length === 0 && (
-              <div className="rounded-xl border border-blue-100 bg-white p-8 text-center">
+            {/* No Businesses Found */}
+            {!loading &&
+              !error &&
+              leads.length === 0 && (
+                <div className="rounded-xl border border-blue-100 bg-white p-8 text-center">
 
-                <h3 className="text-lg font-semibold text-[#071B49]">
-                  No Businesses Found
-                </h3>
+                  <h3 className="text-lg font-semibold text-[#071B49]">
+                    No Businesses Found
+                  </h3>
 
-                <p className="mt-2 text-sm text-gray-500">
-                  No businesses were returned for your selected filters.
-                </p>
+                  <p className="mt-2 text-sm text-gray-500">
+                    No businesses were returned for your selected filters.
+                  </p>
 
-              </div>
-            )}
+                </div>
+              )}
 
           </div>
         )}
 
       </div>
+
     </div>
   );
 }

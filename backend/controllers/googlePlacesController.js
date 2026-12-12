@@ -1,404 +1,40 @@
 
+const Lead = require("../models/Lead");
+
 const {
-  searchOpenStreetMap,
-} = require("../services/openStreetMapService");
+  searchGooglePlaces: fetchGooglePlaces,
+  getGooglePlaceDetails,
+} = require("../services/googlePlacesService");
 
 const {
   inspectWebsite,
 } = require("../services/websiteInspectorService");
 
-// Maximum unique leads allowed in one search
-const MAX_RESULTS = 200;
-
-// Pagination settings
+// Google Places Pagination Settings
 const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 50;
 
-// Business Search Cache Settings
-const CACHE_TTL = 15 * 60 * 1000;
-const MAX_CACHE_SIZE = 100;
-
-const businessCache = new Map();
-const pendingSearches = new Map();
-
-// Normalize text for duplicate checking
-const normalizeText = (value = "") => {
-  return String(value ?? "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .replace(/\s+/g, " ")
-    .trim();
-};
-
-// Normalize phone number
-const normalizePhone = (phone = "") => {
-  return String(phone ?? "").replace(/\D/g, "");
-};
-
-// Generate Search Cache Key
-const generateCacheKey = (country, city, niche) => {
-  return JSON.stringify(
-    [country, city, niche].map((value) =>
-      value.trim().toLowerCase()
-    )
-  );
-};
-
-// Get Cached Businesses
-const getCachedBusinesses = (key) => {
-  const cached = businessCache.get(key);
-
-  if (!cached) return null;
-
-  if (Date.now() - cached.timestamp >= CACHE_TTL) {
-    businessCache.delete(key);
-    return null;
-  }
-
-  console.log("Using Cached Business Results:", key);
-
-  return cached.businesses;
-};
-
-// Save Businesses in Cache
-const saveCachedBusinesses = (key, businesses) => {
-  // Remove expired cache entries
-  for (const [cacheKey, cached] of businessCache) {
-    if (Date.now() - cached.timestamp >= CACHE_TTL) {
-      businessCache.delete(cacheKey);
-    }
-  }
-
-  // Limit memory usage
-  if (
-    !businessCache.has(key) &&
-    businessCache.size >= MAX_CACHE_SIZE
-  ) {
-    const oldestKey = businessCache.keys().next().value;
-
-    businessCache.delete(oldestKey);
-  }
-
-  businessCache.set(key, {
-    businesses,
-    timestamp: Date.now(),
-  });
-
-  console.log(
-    "Business Results Cached:",
-    businesses.length
-  );
-
-  return businesses;
-};
-
-// Calculate distance between two coordinates
-const calculateDistance = (lat1, lon1, lat2, lon2) => {
-  const toRadians = (degree) => (degree * Math.PI) / 180;
-
-  const earthRadius = 6371000;
-
-  const dLat = toRadians(lat2 - lat1);
-  const dLon = toRadians(lon2 - lon1);
-
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(lat1)) *
-      Math.cos(toRadians(lat2)) *
-      Math.sin(dLon / 2) ** 2;
-
-  const safeA = Math.min(1, Math.max(0, a));
-
-  const c =
-    2 * Math.atan2(
-      Math.sqrt(safeA),
-      Math.sqrt(1 - safeA)
-    );
-
-  return earthRadius * c;
-};
-
-// Check duplicate businesses
-const isDuplicateBusiness = (first, second) => {
-  const firstName = normalizeText(first.name);
-  const secondName = normalizeText(second.name);
-
-  if (!firstName || firstName !== secondName) {
-    return false;
-  }
-
-  const firstPhone = normalizePhone(first.phone);
-  const secondPhone = normalizePhone(second.phone);
-
-  const firstAddress = normalizeText(first.address);
-  const secondAddress = normalizeText(second.address);
-
-  if (
-    firstPhone &&
-    secondPhone &&
-    firstPhone === secondPhone
-  ) {
-    return true;
-  }
-
-  if (
-    firstAddress &&
-    secondAddress &&
-    firstAddress !== "address not listed" &&
-    secondAddress !== "address not listed" &&
-    firstAddress === secondAddress
-  ) {
-    return true;
-  }
-
-  if (
-    firstPhone &&
-    secondPhone &&
-    firstPhone !== secondPhone
-  ) {
-    return false;
-  }
-
-  const distance = calculateDistance(
-    first.latitude,
-    first.longitude,
-    second.latitude,
-    second.longitude
-  );
-
-  return distance <= 100;
-};
-
-// Merge duplicate business information
-const mergeBusinessData = (existing, incoming) => {
-  return {
-    ...existing,
-
-    address:
-      existing.address &&
-      existing.address !== "Address not listed"
-        ? existing.address
-        : incoming.address || "Address not listed",
-
-    website:
-      existing.website || incoming.website,
-
-    phone:
-      existing.phone || incoming.phone,
-  };
-};
-
-// Fetch, Clean and Deduplicate Businesses
-const fetchUniqueBusinesses = async ({
-  country,
-  city,
-  niche,
-}) => {
-  console.log(
-    "Fetching Fresh Business Results:",
-    country,
-    city,
-    niche
-  );
-
-  const businesses = await searchOpenStreetMap({
-    country,
-    city,
-    niche,
-  });
-
-  if (!Array.isArray(businesses)) {
-    throw new Error("Invalid business search response.");
-  }
-
-  // Clean and format business data
-  const cleanedBusinesses = businesses
-    .map((place) => {
-      const tags = place.tags || {};
-
-      const latitude =
-        place.lat ?? place.center?.lat;
-
-      const longitude =
-        place.lon ?? place.center?.lon;
-
-      const name = (
-        tags.name ||
-        tags["name:en"] ||
-        ""
-      ).trim();
-
-      const address = (
-        tags["addr:full"] ||
-        [
-          tags["addr:housenumber"],
-          tags["addr:street"],
-          tags["addr:place"],
-          tags["addr:neighbourhood"],
-          tags["addr:suburb"],
-          tags["addr:district"],
-          tags["addr:city"],
-          tags["addr:state"],
-        ]
-          .filter(Boolean)
-          .join(", ")
-      ).trim();
-
-      const validLatitude =
-        latitude == null || latitude === ""
-          ? NaN
-          : Number(latitude);
-
-      const validLongitude =
-        longitude == null || longitude === ""
-          ? NaN
-          : Number(longitude);
-
-      const mapLink =
-        Number.isFinite(validLatitude) &&
-        Number.isFinite(validLongitude) &&
-        validLatitude >= -90 &&
-        validLatitude <= 90 &&
-        validLongitude >= -180 &&
-        validLongitude <= 180
-          ? `https://www.openstreetmap.org/?mlat=${validLatitude}&mlon=${validLongitude}#map=18/${validLatitude}/${validLongitude}`
-          : "";
-
-      return {
-        id: place.id,
-
-        name,
-
-        address: address || "Address not listed",
-
-        website: (
-          tags.website ||
-          tags["contact:website"] ||
-          ""
-        ).trim(),
-
-        phone: (
-          tags.phone ||
-          tags["contact:phone"] ||
-          ""
-        ).trim(),
-
-        latitude: validLatitude,
-        longitude: validLongitude,
-
-        mapLink,
-      };
-    })
-
-    .filter((business) => {
-      return (
-        business.name &&
-        Number.isFinite(business.latitude) &&
-        Number.isFinite(business.longitude) &&
-        business.latitude >= -90 &&
-        business.latitude <= 90 &&
-        business.longitude >= -180 &&
-        business.longitude <= 180
-      );
-    });
-
-  // Smart duplicate detection
-  const uniqueBusinesses = [];
-
-  for (const business of cleanedBusinesses) {
-    const existingIndex = uniqueBusinesses.findIndex(
-      (existing) =>
-        isDuplicateBusiness(existing, business)
-    );
-
-    if (existingIndex !== -1) {
-      uniqueBusinesses[existingIndex] =
-        mergeBusinessData(
-          uniqueBusinesses[existingIndex],
-          business
-        );
-    } else {
-      uniqueBusinesses.push(business);
-    }
-  }
-
-  // Maximum 200 unique leads
-  const finalBusinesses =
-    uniqueBusinesses.slice(0, MAX_RESULTS);
-
-  console.log(
-    "Unique Businesses Found:",
-    finalBusinesses.length
-  );
-
-  return finalBusinesses;
-};
-
-// Get Businesses with Cache
-const getBusinesses = async ({
-  country,
-  city,
-  niche,
-}) => {
-  const cacheKey = generateCacheKey(
-    country,
-    city,
-    niche
-  );
-
-  // Check existing cached results
-  const cachedBusinesses =
-    getCachedBusinesses(cacheKey);
-
-  if (cachedBusinesses !== null) {
-    return cachedBusinesses;
-  }
-
-  // Prevent duplicate simultaneous API requests
-  if (pendingSearches.has(cacheKey)) {
-    console.log(
-      "Waiting for Existing Business Search:",
-      cacheKey
-    );
-
-    return pendingSearches.get(cacheKey);
-  }
-
-  const searchPromise = (async () => {
-    const businesses = await fetchUniqueBusinesses({
+// Validate Text
+const validText = (value) =>
+  typeof value === "string" &&
+  value.trim().length > 0;
+
+// Main Google Places Search Controller
+const searchGooglePlaces = async (req, res) => {
+  try {
+    let {
       country,
       city,
       niche,
-    });
+      pageToken,
+    } = req.query;
 
-    return saveCachedBusinesses(
-      cacheKey,
-      businesses
-    );
-  })();
+    res.set("Cache-Control", "no-store");
 
-  pendingSearches.set(cacheKey, searchPromise);
-
-  try {
-    return await searchPromise;
-  } finally {
-    pendingSearches.delete(cacheKey);
-  }
-};
-
-// Main Search Controller
-const searchGooglePlaces = async (req, res) => {
-  try {
-    let { country, city, niche } = req.query;
-
-    // Validate search parameters
+    // Validate Search Filters
     if (
-      typeof country !== "string" ||
-      !country.trim() ||
-      typeof city !== "string" ||
-      !city.trim() ||
-      typeof niche !== "string" ||
-      !niche.trim()
+      !validText(country) ||
+      !validText(city) ||
+      !validText(niche)
     ) {
       return res.status(400).json({
         success: false,
@@ -410,11 +46,8 @@ const searchGooglePlaces = async (req, res) => {
     city = city.trim();
     niche = niche.trim();
 
-    // Pagination parameters
+    // Validate Page Number
     const pageValue = req.query.page ?? "1";
-
-    const limitValue =
-      req.query.limit ?? String(DEFAULT_LIMIT);
 
     if (
       typeof pageValue !== "string" ||
@@ -428,51 +61,85 @@ const searchGooglePlaces = async (req, res) => {
       });
     }
 
+    const page = Number(pageValue);
+
+    // Validate Google Places Page Token
     if (
-      typeof limitValue !== "string" ||
-      !/^\d+$/.test(limitValue) ||
-      !Number.isSafeInteger(Number(limitValue)) ||
-      Number(limitValue) < 1
+      pageToken !== undefined &&
+      !validText(pageToken)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Limit must be a positive number.",
+        message: "Invalid pagination token.",
       });
     }
 
-    const page = Number(pageValue);
+    if (page > 1 && !pageToken) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Page token is required for the next page.",
+      });
+    }
 
-    const limit = Math.min(
-      Number(limitValue),
-      MAX_LIMIT
-    );
-
-    // Fetch fresh or cached business results
-    const finalBusinesses = await getBusinesses({
+    // Fetch Businesses from Google Places API
+    const result = await fetchGooglePlaces({
       country,
       city,
       niche,
+      pageToken,
     });
 
-    // Pagination
-    const total = finalBusinesses.length;
+    if (!Array.isArray(result?.businesses)) {
+      throw new Error(
+        "Invalid Google Places API response."
+      );
+    }
 
-    const totalPages = Math.ceil(total / limit);
+    // Remove Duplicate Google Place IDs
+    const uniqueBusinesses = new Map();
 
-    const startIndex = (page - 1) * limit;
+    for (const business of result.businesses) {
+      if (!business.id || !business.name) {
+        continue;
+      }
 
-    const endIndex = startIndex + limit;
+      if (!uniqueBusinesses.has(business.id)) {
+        uniqueBusinesses.set(business.id, {
+          ...business,
 
-    const paginatedBusinesses =
-      finalBusinesses.slice(startIndex, endIndex);
+          googlePlaceId: business.id,
 
-    console.log(
-      `Returning Page ${page} of ${totalPages}`,
-      `(${paginatedBusinesses.length} businesses)`
+          source: "Google Places",
+        });
+      }
+    }
+
+    const businesses = Array.from(
+      uniqueBusinesses.values()
     );
 
+    const nextPageToken =
+      result.nextPageToken || null;
+
+    console.log(
+      "Google Places Results:",
+      businesses.length
+    );
+
+    console.log(
+      "Returning Google Places Page:",
+      page
+    );
+
+    // Return Search Results
     return res.status(200).json({
       success: true,
+
+      message:
+        "Google Places businesses retrieved successfully.",
+
+      source: "Google Places",
 
       filters: {
         country,
@@ -482,24 +149,30 @@ const searchGooglePlaces = async (req, res) => {
 
       pagination: {
         page,
-        limit,
-        total,
-        totalPages,
-        maxResults: MAX_RESULTS,
 
-        hasNextPage: page < totalPages,
+        limit: DEFAULT_LIMIT,
 
-        hasPrevPage: page > 1 && total > 0,
+        total: null,
+
+        totalPages: null,
+
+        returnedResults: businesses.length,
+
+        nextPageToken,
+
+        hasNextPage: Boolean(nextPageToken),
+
+        hasPrevPage: page > 1,
       },
 
-      total: paginatedBusinesses.length,
+      total: businesses.length,
 
-      data: paginatedBusinesses,
+      data: businesses,
     });
 
   } catch (error) {
     console.error(
-      "Business Search Error:",
+      "Google Places Search Error:",
       error.message
     );
 
@@ -508,7 +181,98 @@ const searchGooglePlaces = async (req, res) => {
 
       message:
         error.message ||
-        "Unable to fetch businesses.",
+        "Unable to fetch Google Places businesses.",
+    });
+  }
+};
+
+// Get Saved Google Place Details Controller
+const getPlaceDetails = async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+
+    // Check Authentication
+    if (!req.user?.id) {
+      return res.status(401).json({
+        success: false,
+        message: "Please login again.",
+      });
+    }
+
+    const { placeId } = req.params;
+
+    // Validate Google Place ID
+    if (
+      !validText(placeId) ||
+      placeId.length > 1024 ||
+      !/^[A-Za-z0-9_-]+$/.test(placeId.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid Google Place ID is required.",
+      });
+    }
+
+    const cleanPlaceId = placeId.trim();
+
+    // Verify Saved Lead Ownership
+    const savedLead = await Lead.findOne({
+      user: req.user.id,
+
+      googlePlaceId: cleanPlaceId,
+
+      source: "Google Places",
+    }).select("_id");
+
+    // Prevent Unauthorized Place Details Requests
+    if (!savedLead) {
+      return res.status(404).json({
+        success: false,
+
+        message:
+          "This Google Places lead was not found in your account.",
+      });
+    }
+
+    // Fetch Live Google Place Details
+    const business = await getGooglePlaceDetails(
+      cleanPlaceId
+    );
+
+    if (!business?.id) {
+      throw new Error(
+        "Invalid Google Place Details response."
+      );
+    }
+
+    console.log(
+      "Saved Google Place Details Retrieved Successfully"
+    );
+
+    // Return Details Without Saving Google Data
+    return res.status(200).json({
+      success: true,
+
+      message:
+        "Business details retrieved successfully.",
+
+      source: "Google Places",
+
+      data: business,
+    });
+
+  } catch (error) {
+    console.error(
+      "Google Place Details Error:",
+      error.message
+    );
+
+    return res.status(500).json({
+      success: false,
+
+      message:
+        error.message ||
+        "Unable to retrieve business details.",
     });
   }
 };
@@ -516,12 +280,10 @@ const searchGooglePlaces = async (req, res) => {
 // Inspect Business Website Controller
 const inspectBusinessWebsite = async (req, res) => {
   try {
-    let { website } = req.body;
+    let { website } = req.body || {};
 
-    if (
-      typeof website !== "string" ||
-      !website.trim()
-    ) {
+    // Validate Website
+    if (!validText(website)) {
       return res.status(400).json({
         success: false,
         message: "Website URL is required.",
@@ -530,16 +292,18 @@ const inspectBusinessWebsite = async (req, res) => {
 
     website = website.trim();
 
-    // Add https if protocol is missing
+    // Add HTTPS if Protocol Is Missing
     if (!/^https?:\/\//i.test(website)) {
       website = `https://${website}`;
     }
 
     const parsedUrl = new URL(website);
 
-    // Basic public URL validation
+    // Basic Public URL Validation
     if (
-      !["http:", "https:"].includes(parsedUrl.protocol) ||
+      !["http:", "https:"].includes(
+        parsedUrl.protocol
+      ) ||
       !parsedUrl.hostname ||
       parsedUrl.username ||
       parsedUrl.password ||
@@ -553,11 +317,13 @@ const inspectBusinessWebsite = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a valid public website URL.",
+
+        message:
+          "Please provide a valid public website URL.",
       });
     }
 
-    // Inspect website using Playwright
+    // Inspect Website Using Playwright
     const result = await inspectWebsite(website);
 
     return res.status(200).json(result);
@@ -570,12 +336,15 @@ const inspectBusinessWebsite = async (req, res) => {
 
     return res.status(400).json({
       success: false,
+
       message: "Unable to inspect this website.",
     });
   }
 };
 
+// Export Controllers
 module.exports = {
   searchGooglePlaces,
+  getPlaceDetails,
   inspectBusinessWebsite,
 };
