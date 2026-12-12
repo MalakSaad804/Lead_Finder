@@ -1,5 +1,43 @@
-
+﻿
 const Lead = require("../models/Lead");
+const CountryNiche = require("../models/CountryNiche");
+const City = require("../models/City");
+
+const {
+  consumeApiRequest,
+  recordFailedRequest,
+} = require("../services/dailyUsageService");
+
+// Execute Google API Request Within Daily Limit
+const executeTrackedRequest = async (
+  userId,
+  requestType,
+  operation
+) => {
+  const usage = await consumeApiRequest(
+    userId,
+    requestType
+  );
+
+  try {
+    return await operation();
+
+  } catch (error) {
+    try {
+      await recordFailedRequest(
+        userId,
+        usage.date
+      );
+    } catch (trackingError) {
+      console.error(
+        "Failed Request Tracking Error:",
+        trackingError.message
+      );
+    }
+
+    throw error;
+  }
+};
 
 const {
   searchGooglePlaces: fetchGooglePlaces,
@@ -46,6 +84,72 @@ const searchGooglePlaces = async (req, res) => {
     city = city.trim();
     niche = niche.trim();
 
+    // Validate Country-Niche Combination from Database
+    const market = await CountryNiche.findOne({
+      enabled: true,
+
+      $and: [
+        {
+          $or: [
+            { country: country },
+            { countryCode: country.toUpperCase() },
+          ],
+        },
+        {
+          $or: [
+            { niche: niche },
+            { nicheCode: niche.toUpperCase() },
+          ],
+        },
+      ],
+    })
+      .collation({
+        locale: "en",
+        strength: 2,
+      })
+      .lean();
+
+    if (!market) {
+      return res.status(400).json({
+        success: false,
+
+        code: "NICHE_NOT_ALLOWED_FOR_COUNTRY",
+
+        message:
+          "This country and business niche combination is not allowed.",
+      });
+    }
+
+    // Use Standard Database Values
+    country = market.country;
+    niche = market.niche;
+
+    // Validate City-Country Combination
+    const cityRecord = await City.findOne({
+      countryCode: market.countryCode,
+      name: city,
+      enabled: true,
+    })
+      .collation({
+        locale: "en",
+        strength: 2,
+      })
+      .lean();
+
+    if (!cityRecord) {
+      return res.status(400).json({
+        success: false,
+
+        code: "CITY_NOT_IN_COUNTRY",
+
+        message:
+          "The selected city is not available in this country.",
+      });
+    }
+
+    // Use Standard City Name
+    city = cityRecord.name;
+
     // Validate Page Number
     const pageValue = req.query.page ?? "1";
 
@@ -83,12 +187,16 @@ const searchGooglePlaces = async (req, res) => {
     }
 
     // Fetch Businesses from Google Places API
-    const result = await fetchGooglePlaces({
-      country,
-      city,
-      niche,
-      pageToken,
-    });
+    const result = await executeTrackedRequest(
+      req.user.id,
+      "search",
+      () => fetchGooglePlaces({
+        country,
+        city,
+        niche,
+        pageToken,
+      })
+    );
 
     if (!Array.isArray(result?.businesses)) {
       throw new Error(
@@ -171,6 +279,14 @@ const searchGooglePlaces = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.statusCode === 429) {
+      return res.status(429).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+
     console.error(
       "Google Places Search Error:",
       error.message
@@ -235,8 +351,10 @@ const getPlaceDetails = async (req, res) => {
     }
 
     // Fetch Live Google Place Details
-    const business = await getGooglePlaceDetails(
-      cleanPlaceId
+    const business = await executeTrackedRequest(
+      req.user.id,
+      "details",
+      () => getGooglePlaceDetails(cleanPlaceId)
     );
 
     if (!business?.id) {
@@ -262,6 +380,14 @@ const getPlaceDetails = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.statusCode === 429) {
+      return res.status(429).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+
     console.error(
       "Google Place Details Error:",
       error.message
@@ -348,3 +474,6 @@ module.exports = {
   getPlaceDetails,
   inspectBusinessWebsite,
 };
+
+
+

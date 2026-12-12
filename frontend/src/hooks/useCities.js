@@ -1,93 +1,138 @@
-
-import { useState, useEffect } from "react";
-import api from "../api/axios";
+﻿import { useState, useEffect } from "react";
+import backendApi from "../api/backendApi";
 
 function useCities(country) {
   const [cities, setCities] = useState([]);
+  const [cityRecords, setCityRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!country) {
       setCities([]);
+      setCityRecords([]);
       setError("");
       setLoading(false);
       return;
     }
 
     const controller = new AbortController();
-    let isActive = true;
 
     const fetchCities = async () => {
-      setLoading(true);
-      setError("");
-      setCities([]);
+      try {
+        setLoading(true);
+        setError("");
+        setCities([]);
+        setCityRecords([]);
 
-      let lastError;
+        // Get Country Code from Market API
+        const marketResponse = await backendApi.get(
+          "/markets",
+          {
+            signal: controller.signal,
+          }
+        );
 
-      // Maximum 3 attempts
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          const response = await api.post(
-            "/countries/cities",
-            { country },
+        const markets = marketResponse.data?.data || [];
+
+        const market = markets.find(
+          (item) =>
+            item.country === country ||
+            item.countryCode === country
+        );
+
+        if (!market) {
+          throw new Error("Selected country is not available.");
+        }
+
+        const countryCode = market.countryCode;
+
+        let page = 1;
+        let hasNextPage = true;
+
+        const allCities = [];
+
+        // Retrieve All City Catalog Pages
+        while (hasNextPage) {
+          const response = await backendApi.get(
+            `/markets/${countryCode}/cities`,
             {
-              timeout: 20000,
+              params: {
+                page,
+                limit: 200,
+              },
+
               signal: controller.signal,
             }
           );
 
-          if (response.data.error) {
-            throw new Error(
-              response.data.msg || "Cities API failed"
-            );
-          }
-
-          const cityList = response.data.data || [];
-
-          if (isActive) {
-            setCities([...new Set(cityList)].sort());
-            setError("");
-          }
-
-          return;
-        } catch (err) {
           if (
-            err.code === "ERR_CANCELED" ||
-            controller.signal.aborted
+            response.data?.success !== true ||
+            !Array.isArray(response.data?.data)
           ) {
-            return;
+            throw new Error("Invalid city catalog response.");
           }
 
-          lastError = err;
+          allCities.push(...response.data.data);
 
-          if (attempt < 3) {
-            await new Promise((resolve) =>
-              setTimeout(resolve, 1000)
-            );
-          }
+          hasNextPage = Boolean(
+            response.data.pagination?.hasNextPage
+          );
+
+          page++;
+        }
+
+        if (controller.signal.aborted) return;
+
+        const uniqueCities = Array.from(
+          new Map(
+            allCities.map((city) => [
+              city.geonameId,
+              city,
+            ])
+          ).values()
+        );
+
+        setCityRecords(uniqueCities);
+
+        // Preserve Existing Single-City Dropdown
+        setCities(
+          [...new Set(
+            uniqueCities.map((city) => city.name)
+          )].sort((a, b) => a.localeCompare(b))
+        );
+
+      } catch (err) {
+        if (controller.signal.aborted) return;
+
+        setCities([]);
+        setCityRecords([]);
+
+        setError(
+          err.response?.data?.message ||
+          err.message ||
+          "Unable to load cities."
+        );
+
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
         }
       }
-
-      if (isActive) {
-        console.error("Cities API Error:", lastError);
-        setError("Cities load nahi ho sakin. Please try again.");
-      }
     };
 
-    fetchCities().finally(() => {
-      if (isActive) {
-        setLoading(false);
-      }
-    });
+    fetchCities();
 
-    return () => {
-      isActive = false;
-      controller.abort();
-    };
+    return () => controller.abort();
+
   }, [country]);
 
-  return { cities, loading, error };
+  return {
+    cities,
+    cityRecords,
+    loading,
+    error,
+  };
 }
 
 export default useCities;

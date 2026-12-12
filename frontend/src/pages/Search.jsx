@@ -1,7 +1,12 @@
-﻿
+﻿import LeadCountSelector from "../Components/LeadCountSelector";
+import SearchJobProgress from "../Components/SearchJobProgress";
+import useSearchJob from "../hooks/useSearchJob";
+
+import MultiCityDropdown from "../Components/MultiCityDropdown";
+
 import { useState, useRef, useEffect } from "react";
 import useSearch from "../hooks/useSearch";
-import useCountries from "../hooks/useCountries";
+import useMarkets from "../hooks/useMarkets";
 import useCities from "../hooks/useCities";
 import backendApi from "../api/backendApi";
 
@@ -232,6 +237,9 @@ function Search() {
   const {
     filters,
     handleFilterChange,
+    toggleCity,
+    selectAllCities,
+    clearCities,
     resetFilters,
   } = useSearch({
     country: "",
@@ -244,10 +252,10 @@ function Search() {
     loading: countriesLoading,
     error: countriesError,
     retryCountries,
-  } = useCountries();
+  } = useMarkets();
 
   const {
-    cities,
+    cityRecords,
     loading: citiesLoading,
     error: citiesError,
   } = useCities(filters.country);
@@ -274,13 +282,13 @@ function Search() {
   );
 
   // Business Niches
-  const niches = [
-    "Restaurant",
-    "Real Estate",
-    "Software House",
-    "Clothing Store",
-    "Hospital",
-  ];
+  const selectedMarket = countries.find(
+    (item) => item.country === filters.country
+  );
+
+  const niches = (selectedMarket?.niches || []).map(
+    (item) => item.niche
+  );
 
   // Clear Previous Results
   const clearSearchResults = () => {
@@ -298,6 +306,7 @@ function Search() {
   const handleCountryChange = (value) => {
     handleFilterChange("country", value);
     handleFilterChange("city", "");
+    handleFilterChange("niche", "");
 
     clearSearchResults();
 
@@ -305,15 +314,35 @@ function Search() {
     setError("");
   };
 
-  // City Change
-  const handleCityChange = (value) => {
-    handleFilterChange("city", value);
-
+  // Clear Results When City Selection Changes
+  const resetCityResults = () => {
     clearSearchResults();
-
     setSearched(false);
     setError("");
   };
+
+  // Toggle Individual City
+  const handleToggleCity = (cityId) => {
+    toggleCity(cityId);
+    resetCityResults();
+  };
+
+  // Select All Cities
+  const handleSelectAllCities = (records) => {
+    selectAllCities(records);
+    resetCityResults();
+  };
+
+  // Clear Selected Cities
+  const handleClearCities = () => {
+    clearCities();
+    resetCityResults();
+  };
+
+  // Selected City Records
+  const selectedCities = cityRecords.filter(
+    (city) => filters.cityIds.includes(city.geonameId)
+  );
 
   // Niche Change
   const handleNicheChange = (value) => {
@@ -362,7 +391,7 @@ function Search() {
 
       const params = {
         country: filters.country,
-        city: filters.city,
+        city: selectedCities[0]?.name || "",
         niche: filters.niche,
         page,
         limit: DEFAULT_LIMIT,
@@ -446,10 +475,41 @@ function Search() {
   };
 
   // Search Submit
+  const [requestedLeads, setRequestedLeads] = useState(20);
+
+  const [advancedFilters, setAdvancedFilters] = useState({
+    websiteRequired: true,
+    whatsappConfirmedOnly: false,
+    manualWhatsAppOnly: false,
+    withoutChatbotOnly: false,
+    excludePreviouslyExported: true,
+  });
+
+  const handleAdvancedFilter = (name, value) => {
+    setAdvancedFilters((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const [backgroundMode, setBackgroundMode] = useState(false);
+
+  const {
+    job,
+    results: jobResults,
+    loading: jobLoading,
+    error: jobError,
+    isRunning: jobRunning,
+    startJob,
+    cancelJob,
+    retryJob,
+    resetJob,
+  } = useSearchJob();
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (loading || savingLeadId) return;
+    if (jobRunning || jobLoading || loading || savingLeadId || jobRunning || jobLoading) return;
 
     clearSearchResults();
 
@@ -457,17 +517,34 @@ function Search() {
 
     if (
       !filters.country ||
-      !filters.city ||
+      selectedCities.length === 0 ||
       !filters.niche
     ) {
       setError(
-        "Please select country, city and business niche."
+        "Please select country, at least one city and business niche."
       );
 
       setSearched(true);
 
       return;
     }
+
+    if (backgroundMode || selectedCities.length > 1) {
+      setSearched(false);
+
+      await startJob({
+        country: filters.country,
+        niche: filters.niche,
+        cityIds: filters.cityIds,
+        allCities: filters.allCities,
+        requestedLeads,
+        filters: advancedFilters,
+      });
+
+      return;
+    }
+
+    resetJob();
 
     await fetchLeads(1);
   };
@@ -477,7 +554,7 @@ function Search() {
     if (
       page < 1 ||
       page === currentPage ||
-      loading ||
+      jobRunning || jobLoading || loading ||
       savingLeadId
     ) {
       return;
@@ -502,7 +579,7 @@ function Search() {
 
   // Reset Filters
   const handleReset = () => {
-    if (loading || savingLeadId) return;
+    if (jobRunning || jobLoading || loading || savingLeadId || jobRunning || jobLoading) return;
 
     resetFilters();
 
@@ -621,7 +698,7 @@ function Search() {
 
         country: filters.country,
 
-        city: filters.city,
+        city: selectedCities[0]?.name || "",
 
         niche: filters.niche,
 
@@ -740,7 +817,7 @@ function Search() {
                   (item) => item.country
                 )}
                 disabled={
-                  loading ||
+                  jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError
@@ -748,37 +825,40 @@ function Search() {
                 onChange={handleCountryChange}
               />
 
-              {/* City Dropdown */}
-              <CustomDropdown
-                label="Select City"
-                value={filters.city}
-                placeholder={
-                  !filters.country
-                    ? "Select Country First"
-                    : citiesLoading
-                    ? "Loading Cities..."
-                    : "Select City"
-                }
-                options={cities}
+              {/* Multiple Cities Dropdown */}
+              <MultiCityDropdown
+                cityRecords={cityRecords}
+                selectedIds={filters.cityIds}
+                onToggle={handleToggleCity}
+                onSelectAll={handleSelectAllCities}
+                onClear={handleClearCities}
+                loading={citiesLoading}
                 disabled={
-                  loading ||
+                  jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   !filters.country ||
-                  citiesLoading ||
                   !!citiesError ||
-                  cities.length === 0
+                  cityRecords.length === 0
                 }
-                onChange={handleCityChange}
               />
 
               {/* Business Niche Dropdown */}
               <CustomDropdown
                 label="Business Niche"
                 value={filters.niche}
-                placeholder="Select Business Niche"
+                placeholder={
+                  !filters.country
+                    ? "Select Country First"
+                    : "Select Business Niche"
+                }
                 options={niches}
                 disabled={
-                  loading || !!savingLeadId
+                  jobRunning || jobLoading || loading ||
+                  !!savingLeadId ||
+                  countriesLoading ||
+                  !!countriesError ||
+                  !filters.country ||
+                  niches.length === 0
                 }
                 onChange={handleNicheChange}
               />
@@ -799,13 +879,91 @@ function Search() {
               </p>
             )}
 
+            {/* Background Search Settings */}
+            <div className="mt-6 space-y-5">
+              <label className="flex items-center gap-3 text-sm font-semibold text-[#071B49]">
+                <input
+                  type="checkbox"
+                  checked={backgroundMode || selectedCities.length > 1}
+                  disabled={jobRunning || jobLoading || selectedCities.length > 1}
+                  onChange={(e) => setBackgroundMode(e.target.checked)}
+                  className="accent-[#071B49]"
+                />
+                Background Qualified Lead Search
+              </label>
+
+              {(backgroundMode || selectedCities.length > 1) && (
+                <LeadCountSelector
+                  value={requestedLeads}
+                  onChange={setRequestedLeads}
+                  disabled={jobRunning || jobLoading}
+                />
+              )}
+            </div>
+
+            {/* Advanced Qualification Filters */}
+            {(backgroundMode || selectedCities.length > 1) && (
+              <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
+
+                <h3 className="mb-4 text-lg font-bold text-[#071B49]">
+                  Advanced Filters
+                </h3>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+                  {[
+                    ["websiteRequired", "Website Required", false],
+                    ["whatsappConfirmedOnly", "Confirmed WhatsApp Only", true],
+                    ["manualWhatsAppOnly", "Manual WhatsApp Only", true],
+                    ["withoutChatbotOnly", "Without Chatbot Only", true],
+                    ["excludePreviouslyExported", "Exclude Previously Exported Leads", false],
+                  ].map(([name, label, unavailable]) => (
+                    <label
+                      key={name}
+                      className="flex items-center gap-3 rounded-lg border border-[#071B49] p-3 text-sm text-black"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={advancedFilters[name]}
+                        disabled={jobRunning || jobLoading || unavailable}
+                        onChange={(e) =>
+                          handleAdvancedFilter(
+                            name,
+                            e.target.checked
+                          )
+                        }
+                        className="h-4 w-4 accent-[#071B49]"
+                      />
+
+                      <span>
+                        {label}
+                        {unavailable && (
+                          <small className="block">
+                            Verification unavailable
+                          </small>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+
+                </div>
+
+                <p className="mt-4 text-xs text-black">
+                  WhatsApp contact links are detected from
+                  public website content. Account activity
+                  and manual operation are not verified.
+                </p>
+
+              </div>
+            )}
+
             {/* Search Buttons */}
             <div className="mt-8 flex flex-wrap gap-4">
 
               <button
                 type="submit"
                 disabled={
-                  loading ||
+                  jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError ||
@@ -823,7 +981,7 @@ function Search() {
                 type="button"
                 onClick={handleReset}
                 disabled={
-                  loading || !!savingLeadId
+                  jobRunning || jobLoading || loading || !!savingLeadId
                 }
                 className="rounded-lg border border-[#071B49] bg-white px-7 py-3 font-semibold text-[#071B49] hover:bg-blue-50 disabled:opacity-50"
               >
@@ -835,6 +993,16 @@ function Search() {
           </form>
 
         </div>
+
+        <SearchJobProgress
+          job={job}
+          results={jobResults}
+          error={jobError}
+          isRunning={jobRunning}
+          onCancel={cancelJob}
+          onRetry={retryJob}
+          loading={jobLoading}
+        />
 
         {/* Google Places Results */}
         {searched && (
@@ -959,7 +1127,7 @@ function Search() {
                               City Filter:
                             </strong>{" "}
 
-                            {filters.city}
+                            {selectedCities[0]?.name || ""}
                           </p>
 
                           <p>
@@ -1066,7 +1234,7 @@ function Search() {
                               }
                               disabled={
                                 !!savingLeadId ||
-                                loading ||
+                                jobRunning || jobLoading || loading ||
                                 saveMessage?.type ===
                                   "success"
                               }
@@ -1132,7 +1300,7 @@ function Search() {
                           )
                         }
                         disabled={
-                          loading ||
+                          jobRunning || jobLoading || loading ||
                           !!savingLeadId ||
                           !pagination.hasPrevPage
                         }
@@ -1155,7 +1323,7 @@ function Search() {
                           )
                         }
                         disabled={
-                          loading ||
+                          jobRunning || jobLoading || loading ||
                           !!savingLeadId ||
                           !pagination.hasNextPage
                         }
@@ -1199,3 +1367,8 @@ function Search() {
 }
 
 export default Search;
+
+
+
+
+

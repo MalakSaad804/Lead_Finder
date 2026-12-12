@@ -1,27 +1,67 @@
-
-const express = require("express");
+﻿const express = require("express");
 
 const protect = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 const {
   createSearchJob,
   getSearchJobs,
+  getSearchJob,
   updateSearchJobProgress,
   cancelSearchJob,
 } = require("../controllers/searchController");
 
+const {
+  getSearchResults,
+} = require("../controllers/searchResultController");
+
+const {
+  retrySearchJob,
+} = require("../controllers/searchRetryController");
+
 const router = express.Router();
 
-// Create Search Job
-router.post("/", protect, createSearchJob);
+// Protect All Search Job Routes
+router.use(
+  protect,
+  authorizeRoles("admin", "user")
+);
 
-// Get User Search Jobs
-router.get("/", protect, getSearchJobs);
+// Create Validated Search Job
+router.post(
+  "/",
+  createSearchJob
+);
 
-// Update Search Job Progress
-router.put("/:id/progress", protect, updateSearchJobProgress);
+// Get Current User Search Jobs
+router.get(
+  "/",
+  getSearchJobs
+);
+
+// Get Individual Search Job
+router.get(
+  "/:id",
+  getSearchJob
+);
+
+// Block Manual Progress Updates
+router.put(
+  "/:id/progress",
+  updateSearchJobProgress
+);
 
 // Cancel Search Job
-router.put("/:id/cancel", protect, cancelSearchJob);
+router.put(
+  "/:id/cancel",
+  cancelSearchJob
+);
+
+// Get Qualified Search Results
+router.get("/:id/results", getSearchResults);
+
+router.post("/:id/retry", retrySearchJob);
 
 module.exports = router;
+
+

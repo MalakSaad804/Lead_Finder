@@ -1,4 +1,4 @@
-
+﻿
 require("dotenv").config();
 
 // Security: Check JWT Secret
@@ -22,8 +22,15 @@ const searchHistoryRoutes = require("./routes/searchHistoryRoutes");
 const exportHistoryRoutes = require("./routes/exportHistoryRoutes");
 const googlePlacesRoutes = require("./routes/googlePlacesRoutes");
 const searchRoutes = require("./routes/searchRoutes");
+const marketRoutes = require("./routes/marketRoutes");
+const dailyUsageRoutes = require("./routes/dailyUsageRoutes");
 
 const connectDB = require("./config/db");
+
+const {
+  startSearchWorker,
+  stopSearchWorker,
+} = require("./services/searchWorkerService");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -114,6 +121,8 @@ app.use("/api/search-history", searchHistoryRoutes);
 app.use("/api/export-history", exportHistoryRoutes);
 app.use("/api/google-places", googlePlacesRoutes);
 app.use("/api/search-jobs", searchRoutes);
+app.use("/api/markets", marketRoutes);
+app.use("/api/daily-usage", dailyUsageRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
@@ -164,6 +173,9 @@ const startServer = async () => {
   try {
     await connectDB();
 
+    // Start Background Search Worker
+    await startSearchWorker();
+
     app.listen(PORT, () => {
       console.log(
         `Server running on http://localhost:${PORT}`
@@ -181,3 +193,6 @@ const startServer = async () => {
 };
 
 startServer();
+
+
+

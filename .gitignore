@@ -18,3 +18,5 @@ logs/
 
 # Development Test Files
 backend/test*.js
+# Raw GeoNames Datasets
+backend/datasets/

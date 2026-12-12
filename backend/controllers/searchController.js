@@ -1,45 +1,85 @@
+﻿const Search = require("../models/Search");
 
-const Search = require("../models/Search");
+const {
+  validateSearchJob,
+} = require("../services/searchValidationService");
 
-// Create Search Job
+// Validate MongoDB Object ID
+const validId = (id) =>
+  typeof id === "string" &&
+  /^[a-fA-F0-9]{24}$/.test(id);
+
+// Create Validated Search Job
 const createSearchJob = async (req, res) => {
   try {
-    const { country, city, niche } = req.body;
-
-    if (!country || !city || !niche) {
-      return res.status(400).json({
-        success: false,
-        message: "Country, city and niche are required",
-      });
-    }
-
     const userId = req.user?.id;
 
     if (!userId) {
       return res.status(401).json({
         success: false,
-        message: "User ID not found in JWT token",
+        message: "Please login again.",
       });
     }
 
+    // Validate Request Body
+    if (
+      !req.body ||
+      typeof req.body !== "object" ||
+      Array.isArray(req.body)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid search request.",
+      });
+    }
+
+    // Validate Search Filters
+    const validatedData = await validateSearchJob(
+      req.body
+    );
+
+    // Create Search Job
     const searchJob = await Search.create({
+      ...validatedData,
+
       user: userId,
-      country,
-      city,
-      niche,
+
       status: "pending",
+
       progress: 0,
+
+      totalLeads: 0,
+
+      processedCities: 0,
+
+      apiRequests: 0,
     });
 
     return res.status(201).json({
       success: true,
-      message: "Search Job Created Successfully",
+
+      message: "Search Job Created Successfully!",
+
       searchJob,
     });
+
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    console.error(
+      "Create Search Job Error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to create search job.",
     });
   }
 };
@@ -49,114 +89,151 @@ const getSearchJobs = async (req, res) => {
   try {
     const searchJobs = await Search.find({
       user: req.user.id,
-    }).sort({ createdAt: -1 });
+    })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
 
     return res.status(200).json({
       success: true,
+
       count: searchJobs.length,
+
       searchJobs,
     });
+
   } catch (error) {
+    console.error(
+      "Get Search Jobs Error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to retrieve search jobs.",
     });
   }
 };
 
-// Update Search Job Progress
-const updateSearchJobProgress = async (req, res) => {
+// Get Individual Search Job
+const getSearchJob = async (req, res) => {
   try {
-    const { status, progress, totalLeads } = req.body;
+    if (!validId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid search job ID.",
+      });
+    }
 
     const searchJob = await Search.findOne({
       _id: req.params.id,
       user: req.user.id,
-    });
+    }).lean();
 
     if (!searchJob) {
       return res.status(404).json({
         success: false,
-        message: "Search Job Not Found",
+        message: "Search Job Not Found.",
       });
     }
 
-    if (status !== undefined) {
-      searchJob.status = status;
-    }
-
-    if (progress !== undefined) {
-      searchJob.progress = progress;
-    }
-
-    if (totalLeads !== undefined) {
-      searchJob.totalLeads = totalLeads;
-    }
-
-    if (status === "running" && !searchJob.startedAt) {
-      searchJob.startedAt = new Date();
-    }
-
-    if (
-      status &&
-      ["completed", "failed", "cancelled"].includes(status)
-    ) {
-      searchJob.completedAt = new Date();
-    }
-
-    await searchJob.save();
-
     return res.status(200).json({
       success: true,
-      message: "Search Job Progress Updated",
       searchJob,
     });
+
   } catch (error) {
+    console.error(
+      "Get Search Job Error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to retrieve search job.",
     });
   }
+};
+
+// Block Client-Side Progress Updates
+const updateSearchJobProgress = async (req, res) => {
+  return res.status(403).json({
+    success: false,
+
+    message:
+      "Search progress can only be updated by the background worker.",
+  });
 };
 
 // Cancel Search Job
 const cancelSearchJob = async (req, res) => {
   try {
-    const searchJob = await Search.findOne({
-      _id: req.params.id,
-      user: req.user.id,
-    });
-
-    if (!searchJob) {
-      return res.status(404).json({
-        success: false,
-        message: "Search Job Not Found",
-      });
-    }
-
-    if (
-      ["completed", "failed", "cancelled"].includes(searchJob.status)
-    ) {
+    if (!validId(req.params.id)) {
       return res.status(400).json({
         success: false,
-        message: `Search Job is already ${searchJob.status}`,
+        message: "Invalid search job ID.",
       });
     }
 
-    searchJob.status = "cancelled";
-    searchJob.completedAt = new Date();
+    const searchJob = await Search.findOneAndUpdate(
+      {
+        _id: req.params.id,
 
-    await searchJob.save();
+        user: req.user.id,
+
+        status: {
+          $in: ["pending", "running", "paused"],
+        },
+      },
+      {
+        $set: {
+          status: "cancelled",
+          completedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!searchJob) {
+      const existingJob = await Search.findOne({
+        _id: req.params.id,
+        user: req.user.id,
+      }).select("status");
+
+      if (!existingJob) {
+        return res.status(404).json({
+          success: false,
+          message: "Search Job Not Found.",
+        });
+      }
+
+      return res.status(409).json({
+        success: false,
+        message:
+          `Search job is already ${existingJob.status}.`,
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      message: "Search Job Cancelled Successfully",
+
+      message: "Search Job Cancelled Successfully!",
+
       searchJob,
     });
+
   } catch (error) {
+    console.error(
+      "Cancel Search Job Error:",
+      error.message
+    );
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to cancel search job.",
     });
   }
 };
@@ -164,6 +241,7 @@ const cancelSearchJob = async (req, res) => {
 module.exports = {
   createSearchJob,
   getSearchJobs,
+  getSearchJob,
   updateSearchJobProgress,
   cancelSearchJob,
 };

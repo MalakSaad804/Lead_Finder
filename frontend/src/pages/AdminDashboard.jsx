@@ -1,6 +1,7 @@
-
+﻿
 import React, { useEffect, useState } from "react";
 import backendApi from "../api/backendApi";
+import MarketManagement from "../Components/MarketManagement";
 import {
   Users,
   ShieldCheck,
@@ -289,8 +290,12 @@ function AdminDashboard() {
           </div>
         )}
       </div>
+      {/* Market Management */}
+      <MarketManagement />
+
     </div>
   );
 }
 
 export default AdminDashboard;
+
