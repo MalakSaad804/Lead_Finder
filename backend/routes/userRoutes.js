@@ -38,19 +38,34 @@ router.get("/profile", protect, (req, res) => {
 });
 
 // Admin Only Route
-router.get("/admin", protect, authorizeRoles("admin"), (req, res) => {
-  res.json({
-    success: true,
-    message: "Welcome Admin! Access Granted.",
-    user: req.user,
-  });
-});
+router.get(
+  "/admin",
+  protect,
+  authorizeRoles("admin"),
+  (req, res) => {
+    res.json({
+      success: true,
+      message: "Welcome Admin! Access Granted.",
+      user: req.user,
+    });
+  }
+);
 
 // Get All Users (Admin Only)
-router.get("/all", protect, authorizeRoles("admin"), getAllUsers);
+router.get(
+  "/all",
+  protect,
+  authorizeRoles("admin"),
+  getAllUsers
+);
 
-// User Dashboard Route
-router.get("/dashboard", protect, authorizeRoles("user"), getUserDashboard);
+// Dashboard Route (Admin and User)
+router.get(
+  "/dashboard",
+  protect,
+  authorizeRoles("admin", "user"),
+  getUserDashboard
+);
 
 // Update User Status (Admin Only)
 router.patch(
