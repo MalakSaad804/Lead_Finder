@@ -1,4 +1,5 @@
-﻿const http = require("node:http");
+const { extractWhatsAppNumber } = require("./leadQualificationService");
+const http = require("node:http");
 const https = require("node:https");
 
 const {
@@ -165,7 +166,7 @@ const inspectWebsite = async (websiteUrl) => {
             "wa.me",
             "api.whatsapp.com",
             "web.whatsapp.com",
-          ].includes(link.hostname)
+          ].includes(link.hostname) && extractWhatsAppNumber(link.href)
         ) {
           whatsappLink = link.href;
           break;

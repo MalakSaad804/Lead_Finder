@@ -1,6 +1,7 @@
-﻿
+
 import React, { useEffect, useState } from "react";
 import backendApi from "../api/backendApi";
+import AdminUsage from "../Components/AdminUsage";
 import MarketManagement from "../Components/MarketManagement";
 import {
   Users,
@@ -291,6 +292,7 @@ function AdminDashboard() {
         )}
       </div>
       {/* Market Management */}
+      <AdminUsage />
       <MarketManagement />
 
     </div>

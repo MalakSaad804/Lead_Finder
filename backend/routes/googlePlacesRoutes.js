@@ -51,6 +51,7 @@ router.get(
 router.post(
   "/inspect-website",
   protect,
+  googlePlacesLimiter,
   inspectBusinessWebsite
 );
 

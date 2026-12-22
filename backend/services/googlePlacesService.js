@@ -110,9 +110,7 @@ const handleGooglePlacesError = (error) => {
   );
 
   if (status === 429) {
-    throw new Error(
-      "Google Places API quota exceeded. Please try again later."
-    );
+    throw Object.assign(new Error("Google Places API quota exceeded. Please try again later."), { code: "GOOGLE_QUOTA" });
   }
 
   if (status === 403 || status === 401) {
@@ -128,24 +126,18 @@ const handleGooglePlacesError = (error) => {
   }
 
   if (status === 404) {
-    throw new Error(
-      "Google Places business not found."
-    );
+    throw Object.assign(new Error("Google Places business not found."), { code: "PLACE_NOT_FOUND" });
   }
 
   if (
     error.code === "ECONNABORTED" ||
     error.code === "ETIMEDOUT"
   ) {
-    throw new Error(
-      "Google Places request timed out. Please try again."
-    );
+    throw Object.assign(new Error("Google Places request timed out. Please try again."), { retryable: true });
   }
 
   if (status >= 500) {
-    throw new Error(
-      "Google Places service is temporarily unavailable."
-    );
+    throw Object.assign(new Error("Google Places service is temporarily unavailable."), { retryable: true });
   }
 
   throw new Error(

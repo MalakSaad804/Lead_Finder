@@ -1,4 +1,5 @@
-﻿const mongoose = require("mongoose");
+const mongoose = require("mongoose");
+const { activeJobFilter, targetProgress } = require("./searchJobLease");
 
 const Search = require("../models/Search");
 const SearchResult = require("../models/SearchResult");
@@ -42,9 +43,7 @@ const commitQualifiedLead = async (job, candidate) => {
     return await session.withTransaction(async () => {
       // Verify Active Job
       const activeJob = await Search.findOne({
-        _id: job._id,
-        user: job.user,
-        status: "running",
+        ...activeJobFilter(job),
         $expr: {
           $lt: ["$totalLeads", "$requestedLeads"],
         },
@@ -119,9 +118,7 @@ const commitQualifiedLead = async (job, candidate) => {
       // Update Search Job Counter
       const updatedJob = await Search.findOneAndUpdate(
         {
-          _id: job._id,
-          user: job.user,
-          status: "running",
+          ...activeJobFilter(job),
         },
         {
           $inc: {
@@ -129,6 +126,7 @@ const commitQualifiedLead = async (job, candidate) => {
           },
           $set: {
             lastHeartbeatAt: new Date(),
+            progress: targetProgress(activeJob.totalLeads + 1, activeJob.requestedLeads),
           },
         },
         {

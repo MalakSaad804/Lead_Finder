@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 
 import {
   ChevronDown,
@@ -203,11 +203,11 @@ function MultiCityDropdown({
 
                 <button
                   type="button"
-                  disabled={cityRecords.length === 0}
-                  onClick={() => onSelectAll(cityRecords)}
+                  disabled={filteredCities.length === 0}
+                  onClick={() => onSelectAll(filteredCities)}
                   className="rounded-lg bg-[#071B49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
                 >
-                  Select All Cities
+                  {region || query.trim() ? "Select Matching Cities" : "Select All Cities"}
                 </button>
 
                 <button

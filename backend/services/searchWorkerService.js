@@ -1,496 +1,279 @@
-﻿const Search = require("../models/Search");
+const mongoose = require("mongoose");
+const { randomUUID } = require("node:crypto");
+const Search = require("../models/Search");
 const SearchResult = require("../models/SearchResult");
 const City = require("../models/City");
 const CountryNiche = require("../models/CountryNiche");
-
+const User = require("../models/User");
 const config = require("../config/searchConfig");
+const { recoverInterruptedJobs } = require("./searchRecoveryService");
+const { processCandidate } = require("./searchQualificationService");
+const { checkTransactionSupport, commitQualifiedLead } = require("./atomicLeadService");
+const { searchGooglePlaces } = require("./googlePlacesService");
+const { consumeApiRequest, recordFailedRequest } = require("./dailyUsageService");
+const { activeJobFilter, targetProgress } = require("./searchJobLease");
+const { getWorkerAvailability, setWorkerReady } = require("./searchWorkerState");
 
-const {
-  recoverInterruptedJobs,
-} = require("./searchRecoveryService");
-
-const {
-  processCandidate,
-} = require("./searchQualificationService");
-
-const {
-  checkTransactionSupport,
-  commitQualifiedLead,
-} = require("./atomicLeadService");
-
-const {
-  searchGooglePlaces,
-} = require("./googlePlacesService");
-
-const {
-  consumeApiRequest,
-  recordFailedRequest,
-} = require("./dailyUsageService");
-
-const sleep = (ms) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let workerRunning = false;
 let workerTimer = null;
 
-// Update Only Active Jobs
-const updateJob = async (jobId, update) => {
-  return Search.findOneAndUpdate(
-    {
-      _id: jobId,
-      status: "running",
-    },
-    update,
-    { new: true }
-  );
-};
+const updateJob = (job, update, extra = {}) =>
+  Search.findOneAndUpdate({ ...activeJobFilter(job), ...extra }, update, { new: true });
+const currentJob = job => Search.findOne(activeJobFilter(job)).lean();
+const isJobRunning = job => Search.exists(activeJobFilter(job));
+const jobStopped = () => Object.assign(new Error("Search job is no longer active."), { code: "JOB_STOPPED" });
+const budgetReached = () => Object.assign(new Error("Job API request budget reached."), { code: "JOB_API_BUDGET" });
 
-// Check Job Status
-const isJobRunning = async (jobId) => {
-  return Boolean(
-    await Search.exists({
-      _id: jobId,
-      status: "running",
-    })
-  );
-};
+async function transaction(operation) {
+  const session = await mongoose.startSession();
+  try { return await session.withTransaction(() => operation(session)); }
+  finally { await session.endSession(); }
+}
 
-// Execute Tracked Google API Request
-const fetchBusinesses = async (job, city, pageToken) => {
-  const activeJob = await updateJob(job._id, {
-    $set: {
-      lastHeartbeatAt: new Date(),
-    },
+// Persist a complete discovery page and counters together, before any candidate inspection.
+async function savePage(job, city, businesses) {
+  const ids = businesses.map(item => item.googlePlaceId || item.id)
+    .filter(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,1024}$/.test(id));
+  const unique = [...new Set(ids)];
+  return transaction(async session => {
+    // Lock the job document so cancellation/resume cannot race a candidate write.
+    const active = await Search.findOneAndUpdate(activeJobFilter(job),
+      { $set: { lastHeartbeatAt: new Date() } }, { new: true, session });
+    if (!active) throw jobStopped();
+    let available = Math.max(0, config.MAX_CANDIDATES_PER_JOB - active.totalCandidates);
+    let discovered = 0;
+    let duplicates = ids.length - unique.length;
+    for (const id of unique) {
+      const existing = await SearchResult.exists({ searchJob: job._id, googlePlaceId: id }).session(session);
+      if (existing) { duplicates++; continue; }
+      if (available === 0) break;
+      await SearchResult.create([{
+        searchJob: job._id, user: job.user, googlePlaceId: id,
+        country: job.country, countryCode: job.countryCode, city: city.name,
+        geonameId: city.geonameId, niche: job.niche, qualificationStatus: "pending",
+      }], { session });
+      available--;
+      discovered++;
+    }
+    await Search.updateOne(activeJobFilter(job), {
+      $inc: { totalCandidates: discovered, duplicateCandidates: duplicates },
+    }, { session });
+    return discovered;
   });
+}
 
-  if (!activeJob) return null;
+async function rejectCandidate(job, candidate) {
+  return transaction(async session => {
+    const active = await Search.findOneAndUpdate(activeJobFilter(job),
+      { $set: { lastHeartbeatAt: new Date() } }, { new: true, session });
+    if (!active) throw jobStopped();
+    const changed = await SearchResult.updateOne({
+      _id: candidate._id, searchJob: job._id, user: job.user, qualificationStatus: "pending",
+    }, { $set: { qualificationStatus: "rejected" } }, { session });
+    if (changed.modifiedCount) await Search.updateOne(activeJobFilter(job),
+      { $inc: { rejectedCandidates: 1 } }, { session });
+  });
+}
 
-  const usage = await consumeApiRequest(
-    job.user,
-    "search"
-  );
+async function checkAccess(job) {
+  if (!(await isJobRunning(job))) throw jobStopped();
+  const user = await User.exists({ _id: job.user, isActive: { $ne: false } });
+  const market = await CountryNiche.exists({
+    countryCode: job.countryCode, nicheCode: job.nicheCode, enabled: true,
+  });
+  if (!user || !market) throw new Error("User account or selected market is disabled.");
+}
 
-  const countedJob = await Search.findOneAndUpdate(
-    {
-      _id: job._id,
-      status: "running",
-      apiRequests: {
-        $lt: config.MAX_API_REQUESTS_PER_JOB,
-      },
-    },
-    {
-      $inc: {
-        apiRequests: 1,
-      },
-    },
-    { new: true }
-  );
-
-  if (!countedJob) return null;
-
-  try {
-    return await searchGooglePlaces({
-      country: job.country,
-      city: [city.name, city.admin1]
-        .filter(Boolean)
-        .join(", "),
-      niche: job.niche,
-      pageToken,
-    });
-
-  } catch (error) {
-    await recordFailedRequest(
-      job.user,
-      usage.date
-    ).catch(console.error);
-
+async function fetchBusinesses(job, city, pageToken) {
+  await checkAccess(job);
+  const reserved = await updateJob(job, {
+    $inc: { apiRequests: 1 }, $set: { lastHeartbeatAt: new Date() },
+  }, { apiRequests: { $lt: config.MAX_API_REQUESTS_PER_JOB } });
+  if (!reserved) {
+    if (!(await isJobRunning(job))) throw jobStopped();
+    throw budgetReached();
+  }
+  let usage;
+  try { usage = await consumeApiRequest(job.user, "search"); }
+  catch (error) {
+    if (["DAILY_API_LIMIT_REACHED", "GLOBAL_API_LIMIT_REACHED"].includes(error.code)) {
+      await updateJob(job, { $inc: { apiRequests: -1 } });
+    }
     throw error;
   }
-};
-
-// Process Individual Search Job
-const processSearchJob = async (job) => {
+  if (!(await isJobRunning(job))) throw jobStopped();
   try {
-    console.log("Processing Search Job:", String(job._id));
-
-    const market = await CountryNiche.exists({
-      countryCode: job.countryCode,
-      nicheCode: job.nicheCode,
-      enabled: true,
+    return await searchGooglePlaces({
+      country: job.country, city: [city.name, city.admin1].filter(Boolean).join(", "),
+      niche: job.niche, pageToken,
     });
+  } catch (error) {
+    await recordFailedRequest(job.user, usage.date).catch(console.error);
+    throw error;
+  }
+}
 
-    if (!market) {
-      throw new Error("Selected market is disabled.");
+// Retry temporary provider failures only; every retry reserves another API request.
+async function withRetry(job, operation) {
+  for (let attempt = 0; ; attempt++) {
+    await checkAccess(job);
+    try { return await operation(); }
+    catch (error) {
+      if (!error.retryable || attempt >= config.MAX_RETRIES) throw error;
+      await sleep(config.RETRY_DELAY_MS * (attempt + 1));
     }
+  }
+}
 
-    const cities = await City.find({
-      geonameId: {
-        $in: job.cityIds,
-      },
-      countryCode: job.countryCode,
-      enabled: true,
-    })
-      .sort({
-        population: -1,
-        geonameId: 1,
-      })
-      .lean();
-
-    if (cities.length !== job.cityIds.length || !cities.length) {
-      throw new Error("Selected city catalog has changed.");
+async function processPending(job) {
+  while (true) {
+    const active = await currentJob(job);
+    if (!active) throw jobStopped();
+    if (active.totalLeads >= active.requestedLeads) return true;
+    const candidate = await SearchResult.findOne({
+      searchJob: job._id, user: job.user, qualificationStatus: "pending",
+    }).sort({ createdAt: 1, _id: 1 }).lean();
+    if (!candidate) return false;
+    if (active.apiRequests >= config.MAX_API_REQUESTS_PER_JOB) throw budgetReached();
+    const outcome = await withRetry(job, () => processCandidate(job, candidate));
+    if (outcome.stopped) {
+      if (!(await isJobRunning(job))) throw jobStopped();
+      throw budgetReached();
     }
+    if (outcome.qualified) {
+      const committed = await commitQualifiedLead(job, candidate);
+      if (!committed.committed) throw jobStopped();
+    } else {
+      await rejectCandidate(job, candidate);
+    }
+    await sleep(config.API_REQUEST_DELAY_MS);
+  }
+}
 
-    let totalCandidates = 0;
-    let discovered = 0;
-    let qualified = 0;
-    let rejected = 0;
-    let duplicates = 0;
-    let processedCities = 0;
-    let apiRequests = job.apiRequests || 0;
-    let shortfallReason = null;
+async function finish(job, reason = null) {
+  const active = await currentJob(job);
+  if (!active) return;
+  const reached = active.totalLeads >= active.requestedLeads;
+  await updateJob(job, { $set: {
+    status: reached ? "completed" : "partial",
+    progress: targetProgress(active.totalLeads, active.requestedLeads),
+    currentCity: "", completedAt: new Date(), workerToken: null,
+    shortfallReason: reached ? null : (reason || "Available cities exhausted before the requested target."),
+    errorMessage: null,
+  } });
+}
 
-    searchLoop:
-    for (const city of cities) {
-      if (!(await isJobRunning(job._id))) return;
+async function processSearchJob(job) {
+  let heartbeat;
+  try {
+    await checkAccess(job);
+    // Preserve original order even when catalog populations change.
+    const found = await City.find({
+      geonameId: { $in: job.cityIds }, countryCode: job.countryCode, enabled: true,
+    }).lean();
+    const byId = new Map(found.map(city => [city.geonameId, city]));
+    const cities = job.cityIds.map(id => byId.get(id));
+    if (!cities.length || cities.some(city => !city)) throw new Error("Selected city catalog has changed.");
 
-      await updateJob(job._id, {
-        $set: {
-          currentCity: city.name,
-          currentCityIndex: processedCities,
-          lastHeartbeatAt: new Date(),
-        },
-      });
+    heartbeat = setInterval(() => {
+      updateJob(job, { $set: { lastHeartbeatAt: new Date() } }).catch(error =>
+        console.error("Worker heartbeat:", error.message));
+    }, config.JOB_HEARTBEAT_INTERVAL_MS);
 
-      let pageToken = null;
+    // Repair counters for old jobs created before atomic discovery/rejection.
+    const totalCandidates = await SearchResult.countDocuments({ searchJob: job._id, user: job.user });
+    const totalLeads = await SearchResult.countDocuments({ searchJob: job._id, user: job.user, qualificationStatus: "qualified" });
+    const rejectedCandidates = await SearchResult.countDocuments({ searchJob: job._id, user: job.user, qualificationStatus: "rejected" });
+    if (!(await updateJob(job, { $set: {
+      totalCandidates, totalLeads, rejectedCandidates,
+      progress: targetProgress(totalLeads, job.requestedLeads),
+    } }))) return;
 
-      for (
-        let page = 1;
-        page <= config.MAX_PAGES_PER_CITY;
-        page++
-      ) {
-        if (!(await isJobRunning(job._id))) return;
+    if (await processPending(job)) return finish(job);
 
-        if (apiRequests >= config.MAX_API_REQUESTS_PER_JOB) {
-          shortfallReason = "API request budget reached.";
-          break searchLoop;
-        }
-
-        if (totalCandidates >= config.MAX_CANDIDATES_PER_JOB) {
-          shortfallReason = "Candidate limit reached.";
-          break searchLoop;
-        }
-
-        const marketEnabled = await CountryNiche.exists({
-          countryCode: job.countryCode,
-          nicheCode: job.nicheCode,
-          enabled: true,
-        });
-
-        if (!marketEnabled) {
-          throw new Error("Market disabled during search.");
-        }
-
-        const result = await fetchBusinesses(
-          job,
-          city,
-          pageToken
-        );
-
-        if (!result) {
-          if (!(await isJobRunning(job._id))) return;
-
-          shortfallReason = "API request budget reached.";
-          break searchLoop;
-        }
-
-        apiRequests++;
-
-        for (const business of result.businesses || []) {
-          if (!(await isJobRunning(job._id))) return;
-
-          if (
-            totalCandidates >= config.MAX_CANDIDATES_PER_JOB
-          ) {
-            shortfallReason = "Candidate limit reached.";
-            break searchLoop;
-          }
-
-          const placeId = business.googlePlaceId || business.id;
-
-          if (!placeId) continue;
-
-          totalCandidates++;
-
-          const saved = await SearchResult.updateOne(
-            {
-              searchJob: job._id,
-              googlePlaceId: placeId,
-            },
-            {
-              $setOnInsert: {
-                searchJob: job._id,
-                user: job.user,
-                googlePlaceId: placeId,
-                country: job.country,
-                countryCode: job.countryCode,
-                city: city.name,
-                geonameId: city.geonameId,
-                niche: job.niche,
-                qualificationStatus: "pending",
-              },
-            },
-            { upsert: true }
-          );
-
-          if (saved.upsertedCount > 0) {
-            discovered++;
-
-            const candidate = await SearchResult.findOne({
-              searchJob: job._id,
-              googlePlaceId: placeId,
-            }).lean();
-
-            const outcome = await processCandidate(
-              job,
-              candidate
-            );
-
-            if (outcome.stopped) {
-              shortfallReason =
-                outcome.reason || "Search stopped.";
-              break searchLoop;
-            }
-
-            if (!(await isJobRunning(job._id))) return;
-
-            if (outcome.qualified) {
-              const committed = await commitQualifiedLead(
-                job,
-                candidate
-              );
-
-              if (!committed.committed) {
-                if (!(await isJobRunning(job._id))) return;
-
-                throw new Error(
-                  "Qualified result could not be committed."
-                );
-              }
-
-              qualified = committed.totalLeads;
-
-            } else {
-              await SearchResult.updateOne(
-                { _id: candidate._id },
-                {
-                  $set: {
-                    qualificationStatus: "rejected",
-                  },
-                }
-              );
-
-              rejected++;
-            }
-
-            const latestJob = await Search.findById(
-              job._id
-            ).select("apiRequests").lean();
-
-            apiRequests = latestJob.apiRequests;
-
-            await updateJob(job._id, {
-              $set: {
-                totalLeads: qualified,
-                rejectedCandidates: rejected,
-                progress: Math.min(
-                  99,
-                  Math.floor(
-                    qualified / job.requestedLeads * 100
-                  )
-                ),
-                lastHeartbeatAt: new Date(),
-              },
-            });
-
-            await sleep(config.API_REQUEST_DELAY_MS);
-
-          } else {
-            duplicates++;
-          }
-
-          await updateJob(job._id, {
-            $set: {
-              totalCandidates,
-              duplicateCandidates: duplicates,
-              lastHeartbeatAt: new Date(),
-            },
-          });
-
-          if (qualified >= job.requestedLeads) {
-            break searchLoop;
-          }
-        }
-
+    // Restart only the interrupted city, not previous completed cities. Tokens may expire.
+    for (let index = job.processedCities || 0; index < cities.length; index++) {
+      await checkAccess(job);
+      const city = cities[index];
+      await updateJob(job, { $set: { currentCity: city.name, currentCityIndex: index } });
+      let pageToken;
+      for (let page = 0; page < config.MAX_PAGES_PER_CITY; page++) {
+        const active = await currentJob(job);
+        if (!active) throw jobStopped();
+        if (active.totalCandidates >= config.MAX_CANDIDATES_PER_JOB) return finish(job, "Candidate budget reached.");
+        const result = await withRetry(job, () => fetchBusinesses(job, city, pageToken));
+        if (!Array.isArray(result?.businesses)) throw new Error("Invalid discovery response.");
+        await savePage(job, city, result.businesses);
+        if (await processPending(job)) return finish(job);
         pageToken = result.nextPageToken;
-
         if (!pageToken) break;
-
         await sleep(config.API_REQUEST_DELAY_MS);
       }
-
-      processedCities++;
-
-      await updateJob(job._id, {
-        $set: {
-          processedCities,
-          progress: Math.min(
-            99,
-            Math.round(
-              (qualified / job.requestedLeads) * 100
-            )
-          ),
-          lastHeartbeatAt: new Date(),
-        },
-      });
+      await updateJob(job, { $set: { processedCities: index + 1, currentCityIndex: index + 1 } });
     }
-
-    // Search and Qualification Completed
-    await updateJob(job._id, {
-      $set: {
-        status: "completed",
-        currentCity: "",
-        processedCities,
-        totalCandidates,
-        duplicateCandidates: duplicates,
-        completedAt: new Date(),
-        progress: 100,
-        totalLeads: qualified,
-        rejectedCandidates: rejected,
-        lastHeartbeatAt: new Date(),
-        shortfallReason:
-          shortfallReason ||
-          (qualified >= job.requestedLeads
-            ? null
-            : "Search completed with fewer qualified leads than requested."),
-      },
-    });
-
-    console.log("Discovery completed:", discovered);
-
+    await finish(job);
   } catch (error) {
-    console.error("Search Worker Error:", error.message);
-
-    const limitReached =
-      [
-        "DAILY_API_LIMIT_REACHED",
-        "GLOBAL_API_LIMIT_REACHED",
-        "DAILY_LEAD_LIMIT_REACHED",
-      ].includes(error.code);
-
-    await updateJob(job._id, {
-      $set: {
-        status: limitReached ? "paused" : "failed",
-        errorMessage: error.message,
-        ...(limitReached
-          ? { pausedAt: new Date() }
-          : { completedAt: new Date() }),
-      },
-    });
+    if (error.code === "JOB_STOPPED") return;
+    if (error.code === "JOB_API_BUDGET") return finish(job, error.message);
+    const paused = ["DAILY_API_LIMIT_REACHED", "GLOBAL_API_LIMIT_REACHED", "DAILY_LEAD_LIMIT_REACHED", "GOOGLE_QUOTA"].includes(error.code);
+    await updateJob(job, { $set: {
+      status: paused ? "paused" : "failed",
+      workerToken: null, currentCity: "", errorMessage: error.message,
+      ...(paused ? { pausedAt: new Date() } : { completedAt: new Date() }),
+    } });
+  } finally {
+    clearInterval(heartbeat);
   }
-};
+}
 
-// Claim Pending Job Atomically
-const runWorker = async () => {
-  if (workerRunning || !config.WORKER_ENABLED) return;
-
+async function runWorker() {
+  if (workerRunning || !getWorkerAvailability().ready) return;
   workerRunning = true;
-
   try {
-    const job = await Search.findOneAndUpdate(
-      {
-        status: "pending",
-        countryCode: { $ne: "" },
-        "cityIds.0": { $exists: true },
-        apiRequests: 0,
-      },
-      {
-        $set: {
-          status: "running",
-          startedAt: new Date(),
-          lastHeartbeatAt: new Date(),
-        },
-      },
-      {
-        new: true,
-        sort: { createdAt: 1 },
-      }
-    );
-
+    await recoverInterruptedJobs();
+    const token = randomUUID();
+    const job = await Search.findOneAndUpdate({
+      status: "pending", countryCode: { $ne: "" }, "cityIds.0": { $exists: true },
+    }, { $set: { status: "running", workerToken: token, lastHeartbeatAt: new Date() } },
+    { new: true, sort: { createdAt: 1 }, }).select("+workerToken");
     if (job) {
+      if (!job.startedAt) await updateJob(job, { $set: { startedAt: new Date() } });
       await processSearchJob(job);
     }
+  } catch (error) { console.error("Worker queue:", error.message); }
+  finally { workerRunning = false; }
+}
 
-  } catch (error) {
-    console.error("Worker Queue Error:", error.message);
-
-  } finally {
-    workerRunning = false;
-  }
-};
-
-// Start Background Worker
-const startSearchWorker = async () => {
-  if (!config.WORKER_ENABLED) {
+async function startSearchWorker() {
+  if (workerTimer) return;
+  if (!config.WORKER_ENABLED || !config.BACKGROUND_PROVIDER_APPROVED || !config.WEBSITE_INSPECTION_ENABLED ||
+      !process.env.GOOGLE_PLACES_API_KEY?.trim()) {
     console.log("Search Worker Disabled");
     return;
   }
-
-  if (workerTimer) return;
-
-  const transactionSupported =
-    await checkTransactionSupport();
-
-  if (!transactionSupported) {
-    console.error(
-      "Search Worker blocked: MongoDB replica set required."
-    );
-    return;
+  try {
+    if (!(await checkTransactionSupport())) {
+      setWorkerReady(false, "Background search requires a MongoDB replica set.");
+      return;
+    }
+    await SearchResult.init();
+    await require("../models/DailyUsage").init();
+    await require("../models/GlobalUsage").init();
+    await recoverInterruptedJobs();
+    setWorkerReady(true);
+    workerTimer = setInterval(runWorker, config.WORKER_POLL_INTERVAL_MS);
+    void runWorker();
+    console.log("Background Search Worker Started");
+  } catch (error) {
+    setWorkerReady(false, "Background worker could not initialize.");
+    console.error("Worker startup:", error.message);
   }
+}
 
-  await SearchResult.init();
-
-  const DailyUsage = require("../models/DailyUsage");
-  await DailyUsage.init();
-
-  // Recover Interrupted Jobs Before Starting Worker
-  await recoverInterruptedJobs();
-
-  console.log("Background Search Worker Started");
-
-  workerTimer = setInterval(
-    runWorker,
-    config.WORKER_POLL_INTERVAL_MS
-  );
-
-  void runWorker();
-};
-
-// Stop Background Worker
-const stopSearchWorker = () => {
-  if (workerTimer) {
-    clearInterval(workerTimer);
-    workerTimer = null;
-  }
-};
-
-module.exports = {
-  processSearchJob,
-  startSearchWorker,
-  stopSearchWorker,
-};
-
-
-
-
-
-
+function stopSearchWorker() {
+  clearInterval(workerTimer);
+  workerTimer = null;
+  setWorkerReady(false);
+}
+module.exports = { processSearchJob, startSearchWorker, stopSearchWorker };

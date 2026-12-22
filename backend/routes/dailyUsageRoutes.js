@@ -1,10 +1,11 @@
-﻿const express = require("express");
+const express = require("express");
 
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 
 const {
   getMyDailyUsage,
+  getAdminUsage,
 } = require("../controllers/dailyUsageController");
 
 const router = express.Router();
@@ -16,5 +17,7 @@ router.get(
   authorizeRoles("admin", "user"),
   getMyDailyUsage
 );
+
+router.get("/admin", protect, authorizeRoles("admin"), getAdminUsage);
 
 module.exports = router;

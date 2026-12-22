@@ -1,4 +1,4 @@
-﻿const GlobalUsage = require("../models/GlobalUsage");
+const GlobalUsage = require("../models/GlobalUsage");
 
 const GLOBAL_DAILY_LIMIT = Number(
   process.env.GLOBAL_DAILY_API_LIMIT ?? 300
@@ -11,7 +11,7 @@ if (
   throw new Error("Invalid global API limit.");
 }
 
-const consumeGlobalApiRequest = async (type) => {
+const consumeGlobalApiRequest = async (type, date = new Date().toISOString().slice(0, 10)) => {
   const fields = {
     search: "searchRequests",
     details: "detailsRequests",
@@ -21,7 +21,6 @@ const consumeGlobalApiRequest = async (type) => {
     throw new Error("Invalid API request type.");
   }
 
-  const date = new Date().toISOString().slice(0, 10);
 
   try {
     await GlobalUsage.updateOne(

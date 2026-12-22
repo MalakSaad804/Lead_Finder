@@ -1,6 +1,3 @@
-﻿const {
-  calculateLeadScore,
-} = require("./leadScoringService");
 
 // Extract WhatsApp Number from Official Links
 const extractWhatsAppNumber = (link) => {
@@ -100,9 +97,9 @@ const qualifyLead = ({
   }
 
   // Confirmed WhatsApp Requires Verification
-  if (filters.whatsappConfirmedOnly) {
+  if (filters.whatsappConfirmedOnly && !whatsappLinkFound) {
     reasons.push(
-      "WhatsApp account verification unavailable."
+      "No published WhatsApp contact link."
     );
   }
 
@@ -119,7 +116,7 @@ const qualifyLead = ({
   }
 
   // Manual WhatsApp Filter
-  if (filters.manualWhatsAppOnly) {
+  if (filters.manualWhatsAppOnly && !(inspectionSuccessful && inspection.whatsappType === "manual" && inspection.whatsappTypeVerified === true)) {
     reasons.push(
       "Manual WhatsApp operation not verified."
     );
@@ -138,11 +135,12 @@ const qualifyLead = ({
   }
 
   // Existing Lead Scoring
-  const scoring = calculateLeadScore({
-    websiteAvailable,
-    whatsappFound: whatsappLinkFound,
-    chatbotFound: chatbotFound === true,
-  });
+  // Evidence-only scoring: a chatbot is not a positive outreach signal.
+  const manual = inspectionSuccessful && inspection.whatsappType === "manual" && inspection.whatsappTypeVerified === true;
+  const scoring = {
+    score: (websiteAvailable ? 20 : 0) + (whatsappLinkFound ? 40 : 0) + (manual ? 20 : 0) + (chatbotFound === false ? 20 : 0),
+    category: whatsappLinkFound && manual && chatbotFound === false ? "Hot" : whatsappLinkFound ? "Warm" : "Cold",
+  };
 
   return {
     qualified: reasons.length === 0,
@@ -156,10 +154,10 @@ const qualifyLead = ({
     whatsappNumber,
 
     whatsappStatus: whatsappLinkFound
-      ? "link_detected"
+      ? "published_link"
       : "not_verified",
 
-    whatsappType: "unknown",
+    whatsappType: manual ? "manual" : "unknown",
 
     chatbotFound,
 

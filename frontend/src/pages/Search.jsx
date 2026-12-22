@@ -1,4 +1,4 @@
-﻿import LeadCountSelector from "../Components/LeadCountSelector";
+import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
 import useSearchJob from "../hooks/useSearchJob";
 
@@ -475,11 +475,11 @@ function Search() {
   };
 
   // Search Submit
-  const [requestedLeads, setRequestedLeads] = useState(20);
+  const [requestedLeads, setRequestedLeads] = useState(50);
 
   const [advancedFilters, setAdvancedFilters] = useState({
-    websiteRequired: true,
-    whatsappConfirmedOnly: false,
+    websiteRequired: false,
+    whatsappConfirmedOnly: true,
     manualWhatsAppOnly: false,
     withoutChatbotOnly: false,
     excludePreviouslyExported: true,
@@ -504,6 +504,7 @@ function Search() {
     cancelJob,
     retryJob,
     resetJob,
+    jobs, availability, historyError, refreshHistory, openJob,
   } = useSearchJob();
 
   const handleSubmit = async (e) => {
@@ -536,7 +537,7 @@ function Search() {
         country: filters.country,
         niche: filters.niche,
         cityIds: filters.cityIds,
-        allCities: filters.allCities,
+        allCities: false, // Send exact selected city IDs, including region-filtered selections.
         requestedLeads,
         filters: advancedFilters,
       });
@@ -818,6 +819,7 @@ function Search() {
                 )}
                 disabled={
                   jobRunning || jobLoading || loading ||
+                  ((backgroundMode || selectedCities.length > 1) && availability?.ready !== true) ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError
@@ -901,6 +903,10 @@ function Search() {
               )}
             </div>
 
+            {(backgroundMode || selectedCities.length > 1) && availability?.maxApiRequestsPerJob && requestedLeads >= availability.maxApiRequestsPerJob && (
+              <p className="mt-3 text-xs">This job has a budget of {availability.maxApiRequestsPerJob} API requests (discovery and details combined). The requested target may exceed the maximum possible results.</p>
+            )}
+
             {/* Advanced Qualification Filters */}
             {(backgroundMode || selectedCities.length > 1) && (
               <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
@@ -913,7 +919,7 @@ function Search() {
 
                   {[
                     ["websiteRequired", "Website Required", false],
-                    ["whatsappConfirmedOnly", "Confirmed WhatsApp Only", true],
+                    ["whatsappConfirmedOnly", "Published WhatsApp Contact Only", false],
                     ["manualWhatsAppOnly", "Manual WhatsApp Only", true],
                     ["withoutChatbotOnly", "Without Chatbot Only", true],
                     ["excludePreviouslyExported", "Exclude Previously Exported Leads", false],
@@ -957,6 +963,10 @@ function Search() {
               </div>
             )}
 
+            {(backgroundMode || selectedCities.length > 1) && availability?.ready === false && (
+              <p role="status" className="mt-4 rounded-lg border border-[#071B49] p-3 text-sm">{availability.reason}</p>
+            )}
+
             {/* Search Buttons */}
             <div className="mt-8 flex flex-wrap gap-4">
 
@@ -994,7 +1004,24 @@ function Search() {
 
         </div>
 
+        {jobs.length > 0 && (
+          <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-bold text-[#071B49]">Search History</h2>
+              <button type="button" onClick={() => refreshHistory()} className="text-sm underline">Refresh</button>
+            </div>
+            <label className="mt-3 block text-sm" htmlFor="prior-search">Open a previous search</label>
+            <select id="prior-search" value={job?._id || ""} disabled={jobLoading} onChange={(e) => { if (e.target.value) { setSearched(false); openJob(e.target.value); } }} className="mt-2 w-full rounded-lg border border-[#071B49] p-3">
+              <option value="">Select search</option>
+              {jobs.map(item => <option key={item._id} value={item._id}>{item.country} · {item.niche} · {item.status} · {item.totalLeads || 0}/{item.requestedLeads} · {new Date(item.createdAt).toLocaleString()}</option>)}
+            </select>
+            {availability?.ready === false && <p className="mt-2 text-sm">{availability.reason}</p>}
+          </div>
+        )}
+        {historyError && <p className="mt-4 text-sm" role="alert">{historyError}</p>}
         <SearchJobProgress
+          key={job?._id || "no-job"}
+          availability={availability}
           job={job}
           results={jobResults}
           error={jobError}

@@ -1,4 +1,4 @@
-﻿const DailyUsage = require("../models/DailyUsage");
+const DailyUsage = require("../models/DailyUsage");
 const config = require("../config/searchConfig");
 
 const {
@@ -26,6 +26,7 @@ const ensureDailyUsage = async (
   userId,
   date = getUsageDate()
 ) => {
+  await DailyUsage.init();
   try {
     await DailyUsage.updateOne(
       {
@@ -108,9 +109,6 @@ const consumeApiRequest = async (
   await DailyUsage.init();
   await GlobalUsage.init();
 
-  // Reserve global API capacity
-  await consumeGlobalApiRequest(requestType);
-
   const usage = await DailyUsage.findOneAndUpdate(
     {
       user: userId,
@@ -136,6 +134,18 @@ const consumeApiRequest = async (
       "Daily Google Places API request limit reached.",
       "DAILY_API_LIMIT_REACHED"
     );
+  }
+
+  // Reserve global capacity only after the user is within their own limit.
+  // Roll back only a confirmed global capacity rejection; ambiguous DB failures remain counted.
+  try {
+    await consumeGlobalApiRequest(requestType, date);
+  } catch (error) {
+    if (error.code === "GLOBAL_API_LIMIT_REACHED") {
+      await DailyUsage.updateOne({ user: userId, date, apiRequests: { $gt: 0 }, [field]: { $gt: 0 } },
+        { $inc: { apiRequests: -1, [field]: -1 } });
+    }
+    throw error;
   }
 
   return {

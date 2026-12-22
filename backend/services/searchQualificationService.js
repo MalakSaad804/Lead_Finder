@@ -1,5 +1,5 @@
-﻿const Search = require("../models/Search");
-const SearchResult = require("../models/SearchResult");
+const Search = require("../models/Search");
+const { activeJobFilter } = require("./searchJobLease");
 const Lead = require("../models/Lead");
 const ExportHistory = require("../models/ExportHistory");
 const config = require("../config/searchConfig");
@@ -20,15 +20,13 @@ const {
   consumeApiRequest,
   recordFailedRequest,
   recordWebsiteInspection,
-  consumeLeadCapacity,
 } = require("./dailyUsageService");
 
 const processCandidate = async (job, candidate) => {
   // Verify Active Job and Reserve Request Budget
   const activeJob = await Search.findOneAndUpdate(
     {
-      _id: job._id,
-      status: "running",
+      ...activeJobFilter(job),
       apiRequests: {
         $lt: config.MAX_API_REQUESTS_PER_JOB,
       },
@@ -52,10 +50,16 @@ const processCandidate = async (job, candidate) => {
   }
 
   // Reserve Daily API Capacity
-  const usage = await consumeApiRequest(
-    job.user,
-    "details"
-  );
+  let usage;
+  try { usage = await consumeApiRequest(job.user, "details"); }
+  catch (error) {
+    if (["DAILY_API_LIMIT_REACHED", "GLOBAL_API_LIMIT_REACHED"].includes(error.code)) {
+      await Search.updateOne(activeJobFilter(job), { $inc: { apiRequests: -1 } });
+    }
+    throw error;
+  }
+
+  if (!(await Search.exists(activeJobFilter(job)))) return { stopped: true };
 
   let business;
 
@@ -69,13 +73,13 @@ const processCandidate = async (job, candidate) => {
       usage.date
     ).catch(console.error);
 
+    if (error.code === "PLACE_NOT_FOUND") return { stopped: false, qualified: false };
     throw error;
   }
 
   // Check Cancellation
   if (!(await Search.exists({
-    _id: job._id,
-    status: "running",
+    ...activeJobFilter(job),
   }))) {
     return { stopped: true };
   }
@@ -124,8 +128,7 @@ const processCandidate = async (job, candidate) => {
 
   // Check Job Status Again
   if (!(await Search.exists({
-    _id: job._id,
-    status: "running",
+    ...activeJobFilter(job),
   }))) {
     return { stopped: true };
   }

@@ -1,10 +1,12 @@
-﻿const express = require("express");
+const express = require("express");
+const { rateLimit } = require("express-rate-limit");
 
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 
 const {
   createSearchJob,
+  getAvailability,
   getSearchJobs,
   getSearchJob,
   updateSearchJobProgress,
@@ -13,6 +15,7 @@ const {
 
 const {
   getSearchResults,
+  getResultDetails,
 } = require("../controllers/searchResultController");
 
 const {
@@ -39,6 +42,8 @@ router.get(
   getSearchJobs
 );
 
+router.get("/availability", getAvailability);
+
 // Get Individual Search Job
 router.get(
   "/:id",
@@ -59,6 +64,10 @@ router.put(
 
 // Get Qualified Search Results
 router.get("/:id/results", getSearchResults);
+router.get("/:id/results/:resultId/details", rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 30, keyGenerator: req => String(req.user.id),
+  standardHeaders: true, legacyHeaders: false,
+}), getResultDetails);
 
 router.post("/:id/retry", retrySearchJob);
 

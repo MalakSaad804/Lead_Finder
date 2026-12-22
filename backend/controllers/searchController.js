@@ -1,4 +1,8 @@
-﻿const Search = require("../models/Search");
+const Search = require("../models/Search");
+const { getWorkerAvailability } = require("../services/searchWorkerState");
+const { getDailyUsage, recordSearchJob } = require("../services/dailyUsageService");
+
+const getAvailability = (req, res) => res.json({ success: true, data: getWorkerAvailability() });
 
 const {
   validateSearchJob,
@@ -33,6 +37,14 @@ const createSearchJob = async (req, res) => {
       });
     }
 
+    const availability = getWorkerAvailability();
+    if (!availability.ready) return res.status(503).json({ success: false, message: availability.reason });
+
+    const usage = await getDailyUsage(userId);
+    if (usage.remainingApiRequests <= 0 || usage.remainingLeads <= 0) {
+      return res.status(429).json({ success: false, message: "Daily search limit reached." });
+    }
+
     // Validate Search Filters
     const validatedData = await validateSearchJob(
       req.body
@@ -55,6 +67,7 @@ const createSearchJob = async (req, res) => {
       apiRequests: 0,
     });
 
+    await recordSearchJob(userId).catch(error => console.error("Job usage tracking:", error.message));
     return res.status(201).json({
       success: true,
 
@@ -188,6 +201,8 @@ const cancelSearchJob = async (req, res) => {
       {
         $set: {
           status: "cancelled",
+          workerToken: null,
+          currentCity: "",
           completedAt: new Date(),
         },
       },
@@ -240,6 +255,7 @@ const cancelSearchJob = async (req, res) => {
 
 module.exports = {
   createSearchJob,
+  getAvailability,
   getSearchJobs,
   getSearchJob,
   updateSearchJobProgress,

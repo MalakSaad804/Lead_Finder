@@ -1,4 +1,4 @@
-﻿const readInteger = (name, fallback, min, max) => {
+const readInteger = (name, fallback, min, max) => {
   const value = Number(
     process.env[name] ?? fallback
   );
@@ -22,12 +22,15 @@ const searchConfig = Object.freeze({
   WORKER_ENABLED:
     process.env.SEARCH_WORKER_ENABLED === "true",
 
+  // Explicit approval gate for automated background use of the provider.
+  BACKGROUND_PROVIDER_APPROVED: process.env.BACKGROUND_PROVIDER_APPROVED === "true",
+
   // Lead Count
   MIN_REQUESTED_LEADS: 10,
 
   MAX_REQUESTED_LEADS: 200,
 
-  DEFAULT_REQUESTED_LEADS: 20,
+  DEFAULT_REQUESTED_LEADS: 50,
 
   // Google Places Request Limits
   MAX_API_REQUESTS_PER_JOB: readInteger(

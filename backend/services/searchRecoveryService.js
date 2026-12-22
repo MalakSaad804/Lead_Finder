@@ -1,4 +1,4 @@
-﻿const Search = require("../models/Search");
+const Search = require("../models/Search");
 const config = require("../config/searchConfig");
 
 // Recover Interrupted Search Jobs
@@ -28,6 +28,7 @@ const recoverInterruptedJobs = async () => {
     {
       $set: {
         status: "paused",
+        workerToken: null,
         currentCity: "",
         pausedAt: new Date(),
 

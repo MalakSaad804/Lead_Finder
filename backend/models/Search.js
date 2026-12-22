@@ -1,4 +1,4 @@
-﻿const mongoose = require("mongoose");
+const mongoose = require("mongoose");
 
 const searchSchema = new mongoose.Schema(
   {
@@ -63,7 +63,7 @@ const searchSchema = new mongoose.Schema(
     // Requested Lead Count
     requestedLeads: {
       type: Number,
-      default: 20,
+      default: 50,
       min: 10,
       max: 200,
       validate: Number.isInteger,
@@ -73,7 +73,7 @@ const searchSchema = new mongoose.Schema(
     filters: {
       whatsappConfirmedOnly: {
         type: Boolean,
-        default: false,
+        default: true,
       },
 
       withoutChatbotOnly: {
@@ -105,6 +105,7 @@ const searchSchema = new mongoose.Schema(
         "running",
         "paused",
         "completed",
+        "partial",
         "failed",
         "cancelled",
       ],
@@ -197,6 +198,9 @@ const searchSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+
+    // Internal claim token; never included in public query results.
+    workerToken: { type: String, default: null, select: false },
 
     // Job Timestamps
     startedAt: {

@@ -1,4 +1,4 @@
-﻿const CountryNiche = require("../models/CountryNiche");
+const CountryNiche = require("../models/CountryNiche");
 const City = require("../models/City");
 
 const validationError = (message, code) => {
@@ -21,7 +21,7 @@ const validateSearchJob = async (body = {}) => {
     cityIds = [],
     allCities = false,
     admin1 = "",
-    requestedLeads = 20,
+    requestedLeads = 50,
     filters = {},
   } = body;
 
@@ -180,7 +180,7 @@ const validateSearchJob = async (body = {}) => {
 
   // Validate Advanced Filters
   const defaultFilters = {
-    whatsappConfirmedOnly: false,
+    whatsappConfirmedOnly: true,
     withoutChatbotOnly: false,
     manualWhatsAppOnly: false,
     websiteRequired: false,
@@ -214,6 +214,10 @@ const validateSearchJob = async (body = {}) => {
     }
 
     validatedFilters[key] = filters[key];
+  }
+
+  if (validatedFilters.manualWhatsAppOnly || validatedFilters.withoutChatbotOnly) {
+    throw validationError("Manual WhatsApp and chatbot absence cannot be verified by the current inspector.", "FILTER_UNAVAILABLE");
   }
 
   // Return Validated Search Job Data

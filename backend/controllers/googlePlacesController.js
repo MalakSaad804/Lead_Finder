@@ -1,4 +1,4 @@
-﻿
+
 const Lead = require("../models/Lead");
 const CountryNiche = require("../models/CountryNiche");
 const City = require("../models/City");
@@ -279,7 +279,7 @@ const searchGooglePlaces = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.statusCode === 429) {
+    if (error.statusCode === 429 || error.code === "GOOGLE_QUOTA") {
       return res.status(429).json({
         success: false,
         code: error.code,
@@ -380,7 +380,7 @@ const getPlaceDetails = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.statusCode === 429) {
+    if (error.statusCode === 429 || error.code === "GOOGLE_QUOTA") {
       return res.status(429).json({
         success: false,
         code: error.code,
@@ -405,6 +405,9 @@ const getPlaceDetails = async (req, res) => {
 
 // Inspect Business Website Controller
 const inspectBusinessWebsite = async (req, res) => {
+  if (!require("../config/searchConfig").WEBSITE_INSPECTION_ENABLED) {
+    return res.status(503).json({ success: false, message: "Website inspection is disabled." });
+  }
   try {
     let { website } = req.body || {};
 

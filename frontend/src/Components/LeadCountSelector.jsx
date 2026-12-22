@@ -1,7 +1,7 @@
-﻿import React from "react";
+import React from "react";
 
 function LeadCountSelector({
-  value = 20,
+  value = 50,
   onChange,
   disabled = false,
 }) {

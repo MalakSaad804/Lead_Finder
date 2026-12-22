@@ -1,4 +1,8 @@
-﻿const Search = require("../models/Search");
+
+const Search = require("../models/Search");
+
+const config = require("../config/searchConfig");
+const { getWorkerAvailability } = require("../services/searchWorkerState");
 
 const {
   validateSearchJob,
@@ -19,6 +23,9 @@ const retrySearchJob = async (req, res) => {
       });
     }
 
+    const availability = getWorkerAvailability();
+    if (!availability.ready) return res.status(503).json({ success: false, message: availability.reason });
+
     const previousJob = await Search.findOne({
       _id: id,
       user: req.user.id,
@@ -31,24 +38,46 @@ const retrySearchJob = async (req, res) => {
       });
     }
 
-    if (
-      !["failed", "cancelled", "paused"].includes(
-        previousJob.status
-      )
-    ) {
+    const resumableStatuses = [
+      "failed",
+      "cancelled",
+      "paused",
+    ];
+
+    if (!resumableStatuses.includes(previousJob.status)) {
       return res.status(409).json({
         success: false,
-        message: "This search job cannot be retried.",
+        message: "This search job cannot be resumed.",
       });
     }
 
     if (
-      previousJob.retryCount >=
-      previousJob.maxRetries
+      previousJob.retryCount >= previousJob.maxRetries
     ) {
       return res.status(429).json({
         success: false,
         message: "Maximum retry limit reached.",
+      });
+    }
+
+    if (
+      previousJob.apiRequests >=
+      config.MAX_API_REQUESTS_PER_JOB
+    ) {
+      return res.status(429).json({
+        success: false,
+        message: "Job API request budget exhausted.",
+      });
+    }
+
+
+    if (
+      previousJob.totalLeads >=
+      previousJob.requestedLeads
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "Requested lead target already reached.",
       });
     }
 
@@ -64,7 +93,8 @@ const retrySearchJob = async (req, res) => {
       });
     }
 
-    const validatedData = await validateSearchJob({
+    // Revalidate existing market and selected cities
+    await validateSearchJob({
       country: previousJob.country,
       niche: previousJob.niche,
       cityIds: previousJob.cityIds,
@@ -74,30 +104,74 @@ const retrySearchJob = async (req, res) => {
       filters: previousJob.filters || {},
     });
 
-    const searchJob = await Search.create({
-      ...validatedData,
-      user: req.user.id,
-      status: "pending",
-      progress: 0,
-      retryCount: (previousJob.retryCount || 0) + 1,
-      maxRetries: previousJob.maxRetries ?? 3,
-    });
+    // Resume existing job without resetting progress
+    const searchJob = await Search.findOneAndUpdate(
+      {
+        _id: id,
+        user: req.user.id,
+        status: previousJob.status,
+        retryCount: previousJob.retryCount,
 
-    return res.status(201).json({
+        $expr: {
+          $lt: ["$retryCount", "$maxRetries"],
+        },
+
+        apiRequests: {
+          $lt: config.MAX_API_REQUESTS_PER_JOB,
+        },
+      },
+      {
+        $set: {
+          status: "pending",
+          workerToken: null,
+          currentCity: "",
+          errorMessage: null,
+          shortfallReason: null,
+          pausedAt: null,
+          completedAt: null,
+          lastHeartbeatAt: null,
+        },
+
+        $inc: {
+          retryCount: 1,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!searchJob) {
+      return res.status(409).json({
+        success: false,
+        message: "Search job state has changed.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "Search retry created successfully.",
+      message: "Search job queued for resume.",
       searchJob,
     });
 
   } catch (error) {
-    return res.status(
-      error.statusCode === 400 ? 400 : 500
-    ).json({
+    console.error(
+      "Resume Search Error:",
+      error.message
+    );
+
+    const statusCode = [400, 403, 404, 409, 429]
+      .includes(error.statusCode)
+      ? error.statusCode
+      : 500;
+
+    return res.status(statusCode).json({
       success: false,
       message:
-        error.statusCode === 400
-          ? error.message
-          : "Unable to retry search.",
+        statusCode === 500
+          ? "Unable to resume search."
+          : error.message,
     });
   }
 };
