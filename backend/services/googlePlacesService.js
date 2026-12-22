@@ -151,6 +151,7 @@ const searchGooglePlaces = async ({
   city,
   niche,
   pageToken,
+  languageCode = "en",
 }) => {
   const apiKey = getApiKey();
 
@@ -177,8 +178,10 @@ const searchGooglePlaces = async ({
   }
 
   try {
-    const textQuery =
-      `${niche.trim()} in ${city.trim()}, ${country.trim()}`;
+    if (!["en", "ar"].includes(languageCode)) throw new Error("Unsupported discovery language.");
+    const textQuery = languageCode === "ar"
+      ? `${niche.trim()} في ${city.trim()}، ${country.trim()}`
+      : `${niche.trim()} in ${city.trim()}, ${country.trim()}`;
 
     console.log(
       "Google Places Search:",
@@ -189,7 +192,7 @@ const searchGooglePlaces = async ({
     const payload = {
       textQuery,
       pageSize: 20,
-      languageCode: "en",
+      languageCode,
     };
 
     // Google Places Pagination

@@ -481,6 +481,8 @@ function Search() {
     websiteRequired: false,
     whatsappConfirmedOnly: true,
     manualWhatsAppOnly: false,
+    manualWhatsAppClaimOnly: false,
+    noKnownChatWidgetOnly: false,
     withoutChatbotOnly: false,
     excludePreviouslyExported: true,
   });
@@ -922,6 +924,8 @@ function Search() {
                     ["whatsappConfirmedOnly", "Published WhatsApp Contact Only", false],
                     ["manualWhatsAppOnly", "Manual WhatsApp Only", true],
                     ["withoutChatbotOnly", "Without Chatbot Only", true],
+                    ["manualWhatsAppClaimOnly", "Published Human WhatsApp Support Claim", false],
+                    ["noKnownChatWidgetOnly", "No Known Chat Widget Detected (Static Pages)", false],
                     ["excludePreviouslyExported", "Exclude Previously Exported Leads", false],
                   ].map(([name, label, unavailable]) => (
                     <label
@@ -957,7 +961,7 @@ function Search() {
                 <p className="mt-4 text-xs text-black">
                   WhatsApp contact links are detected from
                   public website content. Account activity
-                  and manual operation are not verified.
+                  and manual operation are not verified. The two evidence-based filters match published claims or observed static pages, not proof of manual operation or chatbot absence.
                 </p>
 
               </div>
@@ -1394,8 +1398,3 @@ function Search() {
 }
 
 export default Search;
-
-
-
-
-

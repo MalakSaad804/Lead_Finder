@@ -220,7 +220,7 @@ function SearchJobProgress({
             <div className="space-y-3">
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <h3 className="font-bold text-[#071B49]">Qualified Results ({results.length})</h3>
-                <span className="text-xs">Google Maps Â· live details on request</span>
+                <span className="text-xs">Google Maps · live details on request</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
                 <input aria-label="Filter results" placeholder="Search city, country or niche" value={query}
@@ -265,7 +265,7 @@ function SearchJobProgress({
                   <div className="flex justify-between gap-3"><h3 className="font-bold">Live business details</h3>
                     <button type="button" disabled={detailsLoading} onClick={() => { setDetails(null); setDetailsError(""); }} className="underline">Close</button>
                   </div>
-                  {detailsLoading && <p>Loading detailsâ€¦</p>}
+                  {detailsLoading && <p>Loading details…</p>}
                   {detailsError && <p role="alert">{detailsError}</p>}
                   {details.business && <>
                     <p className="mt-2 font-semibold">{details.business.name}</p>
@@ -273,16 +273,31 @@ function SearchJobProgress({
                     <p>Phone: {details.business.phone || "Not listed"}</p>
                     <p>Website: {details.business.website || "Not listed"}</p>
                     <p>Status: {details.business.businessStatus || "Unknown"}</p>
-                    <p className="text-xs mt-2">Google Maps Â· not stored or exported</p>
+                    <p className="text-xs mt-2">Google Maps · not stored or exported</p>
                     {availability?.ready && <button type="button" disabled={detailsLoading}
                       onClick={() => showDetails({ _id: details.resultId }, true)} className="mt-2 underline text-[#071B49]">Recheck website evidence (uses another API request)</button>}
                   </>}
-                  {details.inspection && <div className="mt-3 border-t pt-3">
-                    <p>Published WhatsApp link: {details.inspection.whatsappFound ? details.inspection.whatsappLink : "Not detected"}</p>
-                    <p>Chat widget: {details.inspection.chatbotFound === true ? details.inspection.chatbotName : "Unknown"}</p>
-                    <p>WhatsApp operation: Unknown</p>
-                    <p className="break-all">Evidence page: {details.inspection.url || "Unavailable"}</p>
-                    <p className="text-xs">Static page inspection; account activity and chatbot absence are not verified.</p>
+                  {details.inspection && <div className="mt-3 border-t pt-3 space-y-2">
+                    <h4 className="font-semibold text-[#071B49]">Website Evidence</h4>
+                    {details.inspection.success === false ? <p role="status">{details.inspection.message || "Inspection unavailable."}</p> : <>
+                      <p>Inspected: {details.inspection.inspectedAt ? new Date(details.inspection.inspectedAt).toLocaleString() : "Unknown"}</p>
+                      <p>Published WhatsApp contact: {details.inspection.whatsappNumber || "Not detected"}</p>
+                      <p>WhatsApp operation: {({
+                        manual_claim: "Human support claimed by website (not verified)",
+                        automated_claim: "Automation claimed by website (not verified)",
+                        conflicting_claim: "Conflicting published claims",
+                      })[details.inspection.whatsappOperationClaim] || "Unknown"}</p>
+                      {details.inspection.whatsappClaimExcerpt && <p className="text-sm">Published wording: “{details.inspection.whatsappClaimExcerpt}”</p>}
+                      {details.inspection.whatsappEvidenceUrl && <p className="break-all text-sm">Contact source: {details.inspection.whatsappEvidenceUrl}</p>}
+                      <p>Known chat widgets: {details.inspection.chatWidgetStatus === "not_detected_static"
+                        ? "Not detected on inspected static pages"
+                        : details.inspection.chatWidgets?.map(widget => widget.name).join(", ") || "Unknown"}</p>
+                      {details.inspection.chatWidgets?.map(widget => <p key={widget.name} className="text-xs break-all">{widget.name} · {widget.type.replaceAll("_", " ")} · {widget.pageUrl}</p>)}
+                      <p>Pages inspected: {details.inspection.pagesInspected?.length || 0}</p>
+                      {details.inspection.pagesInspected?.map(page => <p key={page.url} className="text-xs break-all">{page.url}</p>)}
+                      {details.inspection.inspectionComplete === false && <p>Inspection incomplete; uninspected pages may contain other signals.</p>}
+                      <p className="text-xs">Static evidence only; account activity, actual manual operation and chatbot absence remain unverified.</p>
+                    </>}
                   </div>}
                 </div>
               )}

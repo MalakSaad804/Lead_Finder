@@ -8,7 +8,7 @@ const extractWhatsAppNumber = (link) => {
   try {
     const url = new URL(link);
 
-    if (url.protocol !== "https:") {
+    if (url.protocol !== "https:" || url.username || url.password || url.port) {
       return null;
     }
 
@@ -22,6 +22,7 @@ const extractWhatsAppNumber = (link) => {
       host === "api.whatsapp.com" ||
       host === "web.whatsapp.com"
     ) {
+      if (url.pathname !== "/send" && url.pathname !== "/send/") return null;
       number = url.searchParams.get("phone") || "";
     } else {
       return null;
@@ -122,6 +123,14 @@ const qualifyLead = ({
     );
   }
 
+  // Optional evidence-based alternatives, never verification claims.
+  if (filters.manualWhatsAppClaimOnly && inspection?.whatsappOperationClaim !== "manual_claim") {
+    reasons.push("No published human WhatsApp support claim found.");
+  }
+  if (filters.noKnownChatWidgetOnly && inspection?.chatWidgetStatus !== "not_detected_static") {
+    reasons.push("Known chat widget detected or the static inspection was incomplete.");
+  }
+
   // Previously Exported Filter
   if (
     filters.excludePreviouslyExported &&
@@ -158,6 +167,8 @@ const qualifyLead = ({
       : "not_verified",
 
     whatsappType: manual ? "manual" : "unknown",
+    whatsappOperationClaim: inspection?.whatsappOperationClaim || "unknown",
+    chatWidgetStatus: inspection?.chatWidgetStatus || "unknown",
 
     chatbotFound,
 
@@ -177,4 +188,3 @@ module.exports = {
   extractWhatsAppNumber,
   qualifyLead,
 };
-

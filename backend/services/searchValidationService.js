@@ -183,6 +183,8 @@ const validateSearchJob = async (body = {}) => {
     whatsappConfirmedOnly: true,
     withoutChatbotOnly: false,
     manualWhatsAppOnly: false,
+    manualWhatsAppClaimOnly: false,
+    noKnownChatWidgetOnly: false,
     websiteRequired: false,
     excludePreviouslyExported: true,
   };

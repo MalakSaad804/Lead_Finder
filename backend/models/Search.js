@@ -86,6 +86,9 @@ const searchSchema = new mongoose.Schema(
         default: false,
       },
 
+      manualWhatsAppClaimOnly: { type: Boolean, default: false },
+      noKnownChatWidgetOnly: { type: Boolean, default: false },
+
       websiteRequired: {
         type: Boolean,
         default: false,

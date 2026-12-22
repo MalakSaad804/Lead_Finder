@@ -46,6 +46,7 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
   };
   const results = pending.map((id, index) => ({ _id: String(index), searchJob: "job", user: "user", googlePlaceId: id, qualificationStatus: "pending" }));
   const queries = [];
+  const languages = [];
   const inspected = [];
   let nextId = 100;
   const matches = (doc, query) => Object.entries(query).every(([key, value]) =>
@@ -106,12 +107,14 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
       ++job.totalLeads;
       return { committed: true, totalLeads: job.totalLeads };
     } },
-    "./googlePlacesService": { searchGooglePlaces: async ({ city }) => {
+    "./googlePlacesService": { searchGooglePlaces: async ({ city, languageCode }) => {
       queries.push(city);
+      languages.push(languageCode);
       return { businesses: responseIds.map(id => ({ id })), nextPageToken: null };
     } },
     "./dailyUsageService": { consumeApiRequest: async () => ({ date: "test" }), recordFailedRequest: async () => {} },
     "./searchJobLease": { activeJobFilter, targetProgress },
+    "./discoveryKeywords": require("../services/discoveryKeywords"),
     "./searchWorkerState": { getWorkerAvailability: () => ({ ready: true }), setWorkerReady: () => {} },
   };
   const mod = { exports: {} };
@@ -122,7 +125,7 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
     },
     console, setInterval, clearInterval, setTimeout, clearTimeout,
   });
-  return { job, results, queries, inspected, run: () => mod.exports.processSearchJob(structuredClone(job)) };
+  return { job, results, queries, languages, inspected, run: () => mod.exports.processSearchJob(structuredClone(job)) };
 }
 
 test("actual worker resumes pending candidate, skips completed city, and does not duplicate", async () => {
@@ -161,4 +164,16 @@ test("old worker cannot write into newly claimed job", async () => {
   assert.equal(fixture.job.status, "running");
   assert.equal(fixture.results[0].qualificationStatus, "pending");
   assert.equal(fixture.job.totalLeads, 0);
+});
+
+test("Gulf worker tries both discovery languages inside the same request cap", async () => {
+  const fixture = makeWorker({
+    initial: { countryCode: "AE", country: "United Arab Emirates", nicheCode: "REAL_ESTATE", niche: "Real Estate" },
+    responseIds: ["same-business"], maxRequests: 3,
+  });
+  await fixture.run();
+  assert.deepEqual(fixture.languages, ["en", "ar"]);
+  assert.equal(fixture.job.apiRequests, 3);
+  assert.equal(fixture.results.length, 1);
+  assert.equal(fixture.job.status, "partial");
 });

@@ -94,7 +94,8 @@ const processCandidate = async (job, candidate) => {
     await recordWebsiteInspection(job.user);
 
     inspection = await inspectWebsite(
-      business.website
+      business.website,
+      async () => Boolean(await Search.exists(activeJobFilter(job)))
     );
   }
 
@@ -145,4 +146,3 @@ const processCandidate = async (job, candidate) => {
 module.exports = {
   processCandidate,
 };
-
