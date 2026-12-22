@@ -501,7 +501,8 @@ function Search() {
     results: jobResults,
     loading: jobLoading,
     error: jobError,
-    isRunning: jobRunning,
+    isRunning: jobActive,
+    blocksNewSearch: jobRunning,
     startJob,
     cancelJob,
     retryJob,
@@ -512,7 +513,7 @@ function Search() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (jobRunning || jobLoading || loading || savingLeadId || jobRunning || jobLoading) return;
+    if (jobRunning || jobLoading || loading || savingLeadId) return;
 
     clearSearchResults();
 
@@ -533,6 +534,10 @@ function Search() {
     }
 
     if (backgroundMode || selectedCities.length > 1) {
+      if (availability?.ready !== true) {
+        setError(availability?.reason || "Background search is unavailable.");
+        return;
+      }
       setSearched(false);
 
       await startJob({
@@ -582,9 +587,10 @@ function Search() {
 
   // Reset Filters
   const handleReset = () => {
-    if (jobRunning || jobLoading || loading || savingLeadId || jobRunning || jobLoading) return;
+    if (jobRunning || jobLoading || loading || savingLeadId) return;
 
     resetFilters();
+    setBackgroundMode(false);
 
     clearSearchResults();
 
@@ -821,7 +827,6 @@ function Search() {
                 )}
                 disabled={
                   jobRunning || jobLoading || loading ||
-                  ((backgroundMode || selectedCities.length > 1) && availability?.ready !== true) ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError
@@ -978,6 +983,7 @@ function Search() {
                 type="submit"
                 disabled={
                   jobRunning || jobLoading || loading ||
+                  ((backgroundMode || selectedCities.length > 1) && availability?.ready !== true) ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError ||
@@ -1029,7 +1035,7 @@ function Search() {
           job={job}
           results={jobResults}
           error={jobError}
-          isRunning={jobRunning}
+          isRunning={jobActive}
           onCancel={cancelJob}
           onRetry={retryJob}
           loading={jobLoading}

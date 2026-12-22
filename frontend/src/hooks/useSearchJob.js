@@ -18,6 +18,9 @@ export default function useSearchJob() {
   const generation = useRef(0);
   const jobId = job?._id;
   const isRunning = ACTIVE.includes(job?.status);
+  // A queued job cannot block interactive searches when the worker is unavailable.
+  // A truly running job still requires cancellation/completion before replacement.
+  const blocksNewSearch = isRunning && (job?.status !== "pending" || availability?.ready !== false);
 
   const refreshHistory = useCallback(async (signal) => {
     try {
@@ -35,20 +38,21 @@ export default function useSearchJob() {
 
   useEffect(() => {
     const controller = new AbortController();
-    refreshHistory(controller.signal).then(history => {
-      if (controller.signal.aborted || generation.current !== 0) return;
-      const active = history.find(item => ACTIVE.includes(item.status));
-      if (active) setJob(active);
+    const availabilityRequest = backendApi.get("/search-jobs/availability", { signal: controller.signal })
+      .then(({ data }) => data.data)
+      .catch(() => ({
+        ready: false, reason: "Background search availability could not be verified.",
+      }));
+    availabilityRequest.then(state => {
+      if (!controller.signal.aborted) setAvailability(state);
     });
-    backendApi.get("/search-jobs/availability", { signal: controller.signal })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setAvailability(data.data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setAvailability({
-          ready: false, reason: "Background search availability could not be verified.",
-        });
-      });
+    Promise.all([refreshHistory(controller.signal), availabilityRequest]).then(([history, state]) => {
+      if (controller.signal.aborted || generation.current !== 0) return;
+      const active = history.find(item =>
+        item.status === "running" || (item.status === "pending" && state?.ready === true)
+      );
+      if (active) setJob(current => current || active);
+    });
     return () => controller.abort();
   }, [refreshHistory]);
 
@@ -106,7 +110,7 @@ export default function useSearchJob() {
   }
 
   const startJob = payload => {
-    if (isRunning || busy.current) return;
+    if (isRunning || busy.current || availability?.ready !== true) return;
     return perform(() => backendApi.post("/search-jobs", payload), "Unable to start search.", false);
   };
   const cancelJob = () => {
@@ -122,12 +126,12 @@ export default function useSearchJob() {
     return perform(() => backendApi.get(`/search-jobs/${id}`), "Unable to reopen search.", false);
   };
   const resetJob = () => {
-    if (isRunning || busy.current) return;
+    if (blocksNewSearch || busy.current) return;
     generation.current++;
     setJob(null);
     setResults([]);
     setError("");
   };
   return { job, results, jobs, availability, historyError, refreshHistory, openJob,
-    loading, error, isRunning, startJob, cancelJob, retryJob, resetJob };
+    loading, error, isRunning, blocksNewSearch, startJob, cancelJob, retryJob, resetJob };
 }
