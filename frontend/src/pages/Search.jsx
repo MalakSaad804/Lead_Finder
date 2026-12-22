@@ -1,3 +1,4 @@
+import FreeCatalogSearch from "../Components/FreeCatalogSearch";
 import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
 import ManualWebsiteInspection from "../Components/ManualWebsiteInspection";
@@ -236,7 +237,7 @@ function CustomDropdown({
 }
 
 // Main Search Page
-function Search() {
+function GoogleSearch() {
   const {
     filters,
     handleFilterChange,
@@ -1354,4 +1355,19 @@ function Search() {
   );
 }
 
+function Search() {
+  const [mode, setMode] = useState("free");
+  // No accidental paid-provider calls in the default no-billing deployment.
+  const googleModeAvailable = import.meta.env.VITE_ENABLE_GOOGLE_SEARCH === "true";
+  if (!googleModeAvailable) return <FreeCatalogSearch />;
+  return <>
+    <div className="flex gap-3 px-4 pt-4 md:px-8">
+      <button type="button" aria-pressed={mode === "free"} onClick={() => setMode("free")}
+        className="rounded-lg border border-[#071B49] px-4 py-2 text-[#071B49]">Free OpenStreetMap catalog</button>
+      <button type="button" aria-pressed={mode === "google"} onClick={() => setMode("google")}
+        className="rounded-lg border border-[#071B49] px-4 py-2 text-[#071B49]">Google Places (billing required)</button>
+    </div>
+    {mode === "free" ? <FreeCatalogSearch /> : <GoogleSearch />}
+  </>;
+}
 export default Search;

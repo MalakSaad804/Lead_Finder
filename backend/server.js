@@ -1,4 +1,4 @@
-﻿
+
 require("dotenv").config();
 
 // Security: Check JWT Secret
@@ -25,6 +25,7 @@ const searchRoutes = require("./routes/searchRoutes");
 const marketRoutes = require("./routes/marketRoutes");
 const dailyUsageRoutes = require("./routes/dailyUsageRoutes");
 const manualInspectionRoutes = require("./routes/manualInspectionRoutes");
+const freeCatalogRoutes = require("./routes/freeCatalogRoutes");
 
 const connectDB = require("./config/db");
 
@@ -125,6 +126,7 @@ app.use("/api/search-jobs", searchRoutes);
 app.use("/api/markets", marketRoutes);
 app.use("/api/daily-usage", dailyUsageRoutes);
 app.use("/api/website-inspection", manualInspectionRoutes);
+app.use("/api/free-catalog", freeCatalogRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
