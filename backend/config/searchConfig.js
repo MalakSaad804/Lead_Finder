@@ -32,6 +32,9 @@ const searchConfig = Object.freeze({
 
   DEFAULT_REQUESTED_LEADS: 50,
 
+  // Optional higher-tier contact fields. Explicit billing approval required.
+  SEARCH_CONTACT_FIELDS_ENABLED: process.env.SEARCH_CONTACT_FIELDS_ENABLED === "true",
+
   // Google Places Request Limits
   MAX_API_REQUESTS_PER_JOB: readInteger(
     "MAX_API_REQUESTS_PER_JOB",

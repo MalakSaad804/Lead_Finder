@@ -26,17 +26,7 @@ const validText = (value) =>
   typeof value === "string" &&
   value.trim().length > 0;
 
-// Google Places Search Fields
-const SEARCH_FIELDS = [
-  "places.id",
-  "places.displayName",
-  "places.formattedAddress",
-  "places.location",
-  "places.googleMapsUri",
-  "places.businessStatus",
-  "places.attributions",
-  "nextPageToken",
-].join(",");
+const { searchFields } = require("./googlePlacesFields");
 
 // Google Place Details Fields
 const DETAILS_FIELDS = [
@@ -152,6 +142,7 @@ const searchGooglePlaces = async ({
   niche,
   pageToken,
   languageCode = "en",
+  includeContactFields = false,
 }) => {
   const apiKey = getApiKey();
 
@@ -210,7 +201,7 @@ const searchGooglePlaces = async ({
 
           "X-Goog-Api-Key": apiKey,
 
-          "X-Goog-FieldMask": SEARCH_FIELDS,
+          "X-Goog-FieldMask": searchFields(includeContactFields),
         },
 
         timeout: 20000,

@@ -8,7 +8,7 @@ const claimLabel = {
   unknown: "Unknown",
 };
 
-export default function ManualWebsiteInspection() {
+export default function ManualWebsiteInspection({ selectedBusiness = null, onInspected, onClearSelection }) {
   const [availability, setAvailability] = useState(null);
   const [website, setWebsite] = useState("");
   const [authorized, setAuthorized] = useState(false);
@@ -48,7 +48,10 @@ export default function ManualWebsiteInspection() {
         authorized: true,
       }, { signal: controller.signal });
       if (!controller.signal.aborted) {
-        if (data.success === true) setReport(data);
+        if (data.success === true) {
+          setReport(data);
+          onInspected?.(data);
+        }
         else setError(data.message || "Inspection did not complete.");
       }
     } catch (err) {
@@ -68,6 +71,10 @@ export default function ManualWebsiteInspection() {
     <section className="mt-6 rounded-xl border border-[#071B49] bg-white p-6" aria-labelledby="manual-inspection-heading">
       <h2 id="manual-inspection-heading" className="text-xl font-bold text-[#071B49]">Inspect Business Website</h2>
       <p className="mt-2 text-sm text-gray-700">Check a website you own or have permission to inspect for published WhatsApp contact links and known chat widgets. Independent of Google Places and background search.</p>
+      {selectedBusiness && <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#071B49] p-3 text-sm">
+        <p>Link inspection evidence to: <strong>{selectedBusiness.name}</strong>. The website must be independently authorized and belong to this business.</p>
+        <button type="button" onClick={onClearSelection} className="shrink-0 underline">Clear selection</button>
+      </div>}
       <form onSubmit={inspect} className="mt-4 space-y-3">
         <label htmlFor="inspection-website" className="block text-sm font-semibold">Website URL</label>
         <input id="inspection-website" type="text" inputMode="url" maxLength={2048} required value={website}
@@ -75,7 +82,7 @@ export default function ManualWebsiteInspection() {
           placeholder="https://your-business.example" className="w-full rounded-lg border border-[#071B49] p-3 text-sm" />
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={authorized} onChange={event => setAuthorized(event.target.checked)} disabled={loading} required className="mt-1 accent-[#071B49]" />
-          I have permission to inspect this website and its public contact pages. I am not submitting it from a restricted data source.
+          I have permission to inspect this website and its public contact pages. I am not submitting it from a restricted data source. {selectedBusiness && "I confirm that this site belongs to the selected business."}
         </label>
         {availability?.ready !== true && <p role="status" className="text-sm">{availability?.message || "Checking inspection availability..."}</p>}
         <button type="submit" disabled={loading || !availability?.ready || !website.trim() || !authorized}

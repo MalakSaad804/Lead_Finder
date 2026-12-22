@@ -195,6 +195,7 @@ const searchGooglePlaces = async (req, res) => {
         city,
         niche,
         pageToken,
+        includeContactFields: require("../config/searchConfig").SEARCH_CONTACT_FIELDS_ENABLED,
       })
     );
 
@@ -477,6 +478,3 @@ module.exports = {
   getPlaceDetails,
   inspectBusinessWebsite,
 };
-
-
-

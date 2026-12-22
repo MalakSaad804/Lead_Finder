@@ -1,6 +1,8 @@
 import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
 import ManualWebsiteInspection from "../Components/ManualWebsiteInspection";
+import BusinessContactMap from "../Components/BusinessContactMap";
+import { summarizeCardEvidence } from "../utils/businessPresentation";
 import useSearchJob from "../hooks/useSearchJob";
 
 import MultiCityDropdown from "../Components/MultiCityDropdown";
@@ -263,6 +265,10 @@ function Search() {
 
   // Search States
   const [leads, setLeads] = useState([]);
+  const [inspectionTarget, setInspectionTarget] = useState(null);
+  const [contactEvidence, setContactEvidence] = useState({});
+  const [openMapKey, setOpenMapKey] = useState(null);
+  const inspectionPanelRef = useRef(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -294,6 +300,7 @@ function Search() {
   // Clear Previous Results
   const clearSearchResults = () => {
     setLeads([]);
+    setOpenMapKey(null);
     setCurrentPage(1);
     setPagination(getInitialPagination());
     setSaveMessages({});
@@ -597,46 +604,6 @@ function Search() {
 
     setSearched(false);
     setError("");
-  };
-
-  // Generate Google Maps Link
-  const getMapLink = (place) => {
-    if (place.mapLink) {
-      try {
-        const url = new URL(place.mapLink);
-
-        const allowedHosts = [
-          "maps.google.com",
-          "www.google.com",
-          "google.com",
-          "maps.app.goo.gl",
-        ];
-
-        if (
-          url.protocol === "https:" &&
-          allowedHosts.includes(url.hostname)
-        ) {
-          return url.href;
-        }
-      } catch {
-        // Use Place ID fallback
-      }
-    }
-
-    const placeId =
-      place.googlePlaceId || place.id;
-
-    if (placeId) {
-      const query = encodeURIComponent(
-        place.name || "Business"
-      );
-
-      return `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${encodeURIComponent(
-        placeId
-      )}`;
-    }
-
-    return "";
   };
 
   // Validate Website Link
@@ -1015,7 +982,21 @@ function Search() {
 
         </div>
 
-        <ManualWebsiteInspection />
+        <div ref={inspectionPanelRef}>
+          <ManualWebsiteInspection
+            key={inspectionTarget?.id || "standalone"}
+            selectedBusiness={inspectionTarget}
+            onClearSelection={() => setInspectionTarget(null)}
+            onInspected={report => {
+              if (!inspectionTarget) return;
+              const evidence = summarizeCardEvidence(report);
+              if (!evidence) return;
+              setContactEvidence(previous => ({
+                ...previous, [inspectionTarget.id]: evidence,
+              }));
+            }}
+          />
+        </div>
 
         {jobs.length > 0 && (
           <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
@@ -1094,9 +1075,6 @@ function Search() {
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
                   {leads.map((place, index) => {
-                    const mapLink =
-                      getMapLink(place);
-
                     const websiteLink =
                       getWebsiteLink(place.website);
 
@@ -1178,35 +1156,6 @@ function Search() {
                             {filters.niche}
                           </p>
 
-                          {/* Phone Number */}
-                          {place.phone && (
-                            <p>
-                              <strong className="text-[#071B49]">
-                                Phone:
-                              </strong>{" "}
-
-                              {place.phone}
-                            </p>
-                          )}
-
-                          {/* Business Website */}
-                          {websiteLink && (
-                            <p>
-                              <strong className="text-[#071B49]">
-                                Website:
-                              </strong>{" "}
-
-                              <a
-                                href={websiteLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="break-all text-blue-600 hover:underline"
-                              >
-                                {place.website}
-                              </a>
-                            </p>
-                          )}
-
                           {/* Google Rating */}
                           {place.rating != null && (
                             <p>
@@ -1244,25 +1193,19 @@ function Search() {
                               </p>
                             )}
 
-                          {/* Google Maps Button */}
-                          {mapLink && (
-                            <div className="border-t border-blue-100 pt-4">
-
-                              <a
-                                href={mapLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center justify-center rounded-lg bg-[#071B49] px-5 py-2.5 font-semibold text-white transition hover:bg-[#123B7A]"
-                              >
-                                View Google Maps
-
-                                <span className="ml-2">
-                                  ↗
-                                </span>
-                              </a>
-
-                            </div>
-                          )}
+                          <BusinessContactMap
+                            place={place}
+                            websiteLink={websiteLink}
+                            evidence={Object.hasOwn(contactEvidence, leadKey) ? contactEvidence[leadKey] : null}
+                            onInspect={place.googlePlaceId || place.id ? () => {
+                              setInspectionTarget({ id: leadKey, name: place.name || "Selected business" });
+                              inspectionPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            } : undefined}
+                            showMap={openMapKey === null ? index === 0 : openMapKey === leadKey}
+                            onToggleMap={() => setOpenMapKey(previous =>
+                              (previous === null ? index === 0 : previous === leadKey) ? "" : leadKey
+                            )}
+                          />
 
                           {/* Add Lead Button */}
                           <div className="border-t border-blue-100 pt-4">
