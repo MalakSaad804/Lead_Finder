@@ -502,7 +502,8 @@ function Search() {
     }));
   };
 
-  const [backgroundMode, setBackgroundMode] = useState(false);
+  const [backgroundMode, setBackgroundMode] = useState(true);
+  const automaticSearch = backgroundMode || selectedCities.length > 1;
 
   const {
     job,
@@ -598,7 +599,7 @@ function Search() {
     if (jobRunning || jobLoading || loading || savingLeadId) return;
 
     resetFilters();
-    setBackgroundMode(false);
+    setBackgroundMode(true);
 
     clearSearchResults();
 
@@ -863,10 +864,10 @@ function Search() {
                   type="checkbox"
                   checked={backgroundMode || selectedCities.length > 1}
                   disabled={jobRunning || jobLoading || selectedCities.length > 1}
-                  onChange={(e) => setBackgroundMode(e.target.checked)}
+                  onChange={(e) => { setBackgroundMode(e.target.checked); clearSearchResults(); setSearched(false); setError(""); }}
                   className="accent-[#071B49]"
                 />
-                Background Qualified Lead Search
+                Automatic WhatsApp Lead Search
               </label>
 
               {(backgroundMode || selectedCities.length > 1) && (
@@ -894,7 +895,7 @@ function Search() {
 
                   {[
                     ["websiteRequired", "Website Required", false],
-                    ["whatsappConfirmedOnly", "Published WhatsApp Contact Only", false],
+                    ["whatsappConfirmedOnly", "Published WhatsApp Contact Required", true],
                     ["manualWhatsAppOnly", "Manual WhatsApp Only", true],
                     ["withoutChatbotOnly", "Without Chatbot Only", true],
                     ["manualWhatsAppClaimOnly", "Published Human WhatsApp Support Claim", false],
@@ -920,7 +921,7 @@ function Search() {
 
                       <span>
                         {label}
-                        {unavailable && (
+                        {unavailable && name !== "whatsappConfirmedOnly" && (
                           <small className="block">
                             Verification unavailable
                           </small>
@@ -940,9 +941,13 @@ function Search() {
               </div>
             )}
 
-            {(backgroundMode || selectedCities.length > 1) && availability?.ready === false && (
-              <p role="status" className="mt-4 rounded-lg border border-[#071B49] p-3 text-sm">{availability.reason}</p>
+            {automaticSearch && availability?.ready !== true && (
+              <p role="status" className="mt-4 rounded-lg border border-[#071B49] p-3 text-sm">
+                {availability?.reason || "Checking automatic search availability…"}
+                {" "}Uncheck Automatic WhatsApp Lead Search for a basic single-city map search.
+              </p>
             )}
+            {automaticSearch && error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
 
             {/* Search Buttons */}
             <div className="mt-8 flex flex-wrap gap-4">
@@ -982,7 +987,7 @@ function Search() {
 
         </div>
 
-        <div ref={inspectionPanelRef}>
+        {!automaticSearch && <div ref={inspectionPanelRef}>
           <ManualWebsiteInspection
             key={inspectionTarget?.id || "standalone"}
             selectedBusiness={inspectionTarget}
@@ -996,7 +1001,7 @@ function Search() {
               }));
             }}
           />
-        </div>
+        </div>}
 
         {jobs.length > 0 && (
           <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
@@ -1026,7 +1031,7 @@ function Search() {
         />
 
         {/* Google Places Results */}
-        {searched && (
+        {searched && !automaticSearch && (
           <div className="mt-8">
 
             {/* Results Heading */}

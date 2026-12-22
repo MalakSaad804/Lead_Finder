@@ -8,6 +8,7 @@ const User = require("../models/User");
 const config = require("../config/searchConfig");
 const { recoverInterruptedJobs } = require("./searchRecoveryService");
 const { processCandidate } = require("./searchQualificationService");
+const { liveContactCache } = require("./liveContactEvidence");
 const { checkTransactionSupport, commitQualifiedLead } = require("./atomicLeadService");
 const { searchGooglePlaces } = require("./googlePlacesService");
 const { discoveryVariants } = require("./discoveryKeywords");
@@ -145,6 +146,7 @@ async function processPending(job) {
     if (outcome.qualified) {
       const committed = await commitQualifiedLead(job, candidate);
       if (!committed.committed) throw jobStopped();
+      liveContactCache.publish(job.user, job._id, candidate._id, outcome.contactEvidence);
     } else {
       await rejectCandidate(job, candidate);
     }

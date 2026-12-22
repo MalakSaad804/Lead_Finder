@@ -48,6 +48,7 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
   const queries = [];
   const languages = [];
   const inspected = [];
+  const published = [];
   let nextId = 100;
   const matches = (doc, query) => Object.entries(query).every(([key, value]) =>
     value && typeof value === "object" && "$lt" in value ? doc[key] < value.$lt : doc[key] === value);
@@ -99,8 +100,12 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
       inspected.push(candidate.googlePlaceId);
       job.apiRequests++;
       if (cancelOnInspect) { job.workerToken = "another-claim"; job.status = "running"; return { stopped: true }; }
-      return { qualified: true };
+      return { qualified: true, contactEvidence: { contacts: [{ number: "+12025550123", pageUrl: "https://example.test/contact" }] } };
     } },
+    "./liveContactEvidence": { liveContactCache: { publish: (user, jobId, result, evidence) => {
+      assert.equal(results.find(item => item._id === result).qualificationStatus, "qualified");
+      published.push({ user, jobId, result, evidence });
+    } } },
     "./atomicLeadService": { commitQualifiedLead: async (_job, candidate) => {
       if (!matches(job, activeJobFilter(_job))) return { committed: false };
       results.find(item => item._id === candidate._id).qualificationStatus = "qualified";
@@ -125,7 +130,7 @@ function makeWorker({ initial = {}, pending = [], responseIds = [], maxRequests 
     },
     console, setInterval, clearInterval, setTimeout, clearTimeout,
   });
-  return { job, results, queries, languages, inspected, run: () => mod.exports.processSearchJob(structuredClone(job)) };
+  return { job, results, queries, languages, inspected, published, run: () => mod.exports.processSearchJob(structuredClone(job)) };
 }
 
 test("actual worker resumes pending candidate, skips completed city, and does not duplicate", async () => {
@@ -135,6 +140,8 @@ test("actual worker resumes pending candidate, skips completed city, and does no
   assert.deepEqual(fixture.inspected, ["existing", "new1", "new2"]);
   assert.equal(fixture.results.length, 3);
   assert.equal(fixture.job.totalLeads, 3);
+  assert.equal(fixture.published.length, 3);
+  assert.ok(fixture.published.every(item => item.user === "user" && item.jobId === "job" && item.evidence.contacts.length === 1));
   assert.equal(fixture.job.duplicateCandidates, 1);
   assert.equal(fixture.job.status, "completed");
   assert.equal(fixture.job.progress, 100);
@@ -164,6 +171,7 @@ test("old worker cannot write into newly claimed job", async () => {
   assert.equal(fixture.job.status, "running");
   assert.equal(fixture.results[0].qualificationStatus, "pending");
   assert.equal(fixture.job.totalLeads, 0);
+  assert.equal(fixture.published.length, 0);
 });
 
 test("Gulf worker tries both discovery languages inside the same request cap", async () => {

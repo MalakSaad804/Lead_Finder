@@ -75,16 +75,16 @@ export default function useSearchJob() {
         setResults(result.data.data || []);
         setJobs(list => [updated, ...list.filter(value => value._id !== updated._id)]);
         setError("");
-        if (ACTIVE.includes(updated.status)) timer = setTimeout(poll, 3000);
+        if (ACTIVE.includes(updated.status) && (updated.status !== "pending" || availability?.ready !== false)) timer = setTimeout(poll, 3000);
       } catch (err) {
         if (!valid()) return;
         setError(message(err, "Unable to refresh search progress."));
-        if (isRunning && ![401, 403, 404].includes(err.response?.status)) timer = setTimeout(poll, 5000);
+        if (blocksNewSearch && ![401, 403, 404].includes(err.response?.status)) timer = setTimeout(poll, 5000);
       }
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [jobId, isRunning, revision]);
+  }, [jobId, isRunning, revision, availability?.ready, blocksNewSearch]);
 
   async function perform(operation, fallback, preserveResults = true) {
     if (busy.current) return;

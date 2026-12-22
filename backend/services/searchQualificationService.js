@@ -3,6 +3,7 @@ const { activeJobFilter } = require("./searchJobLease");
 const Lead = require("../models/Lead");
 const ExportHistory = require("../models/ExportHistory");
 const config = require("../config/searchConfig");
+const { buildLiveContactEvidence } = require("./liveContactEvidence");
 
 const {
   getGooglePlaceDetails,
@@ -140,6 +141,7 @@ const processCandidate = async (job, candidate) => {
     qualified: qualification.qualified,
     rejectionReasons: qualification.rejectionReasons,
     qualification,
+    contactEvidence: qualification.qualified ? buildLiveContactEvidence(inspection) : null,
   };
 };
 

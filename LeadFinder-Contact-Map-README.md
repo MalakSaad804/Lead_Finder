@@ -17,3 +17,18 @@ Verify from project root:
     npm --prefix frontend run build
 
 37 offline tests passed in the authoring environment. Backend syntax checked. No actual Google or website requests, WhatsApp messages, or database writes were made. The local frontend build, production deploy, approved map/embed configuration and authorized live inspection still require testing. The current update does not supply phone, contact data or keys.
+
+## Automatic WhatsApp & map results (latest update)
+
+- Search Leads now defaults to **Automatic WhatsApp Lead Search**. Select the country, cities, niche and requested count, then click Search Leads. No separate website inspection click is needed for this workflow.
+- The existing approved background worker discovers and qualifies businesses. On successful atomic qualification it publishes only the WhatsApp contacts observed in actual public website links, their source pages, inspection timestamp and limited static widget evidence. The ordinary Google phone field is never treated as a WhatsApp number.
+- Result polling returns these same observations instantly as results qualify, with a Google Maps place link on each row. There is no extra Google or website request from result polling. A configured, separately restricted Maps Embed browser key also gives inline lazy-loaded maps.
+- Contact evidence is held in bounded process memory, scoped to user + job + result, available for 30 minutes from qualification while that same server process remains live. It is not written into MongoDB or export files; re-opening an older job or restarting the server may show only its map links. A displayed snapshot reflects its inspection time, not current WhatsApp activity.
+- Basic single-city map search remains available by unchecking Automatic WhatsApp Lead Search. Manual inspection is only displayed in that separate mode.
+- No worker, provider, or website-permission flag has been changed by this ZIP; no network search is executed by the tests.
+
+### Deployment/activation
+1. Overlay this same source archive on the existing project; do not delete your local .env or .git. Run `node --test backend/tests/*.test.js frontend/tests/*.test.js` and `npm --prefix frontend run build`.
+2. Commit and push your reviewed changes. Deploy the updated backend and frontend.
+3. The previous Render logs explicitly showed Search Worker Disabled. Review/cancel old pending jobs before activating: the existing worker processes queued jobs automatically. Only if the project owner confirms Google provider terms permit this use, billing/cost approval is in place, and the website inspection is authorized, set the existing Render flags `SEARCH_WORKER_ENABLED=true`, `BACKGROUND_PROVIDER_APPROVED=true`, `WEBSITE_INSPECTION_ENABLED=true`. Do not set these flags merely to bypass provider or website restrictions. Keep all API budgets in place. Google API key and MongoDB replica set must be configured. Check admin Worker: Ready before testing.
+4. Test with 10 requested leads and one authorized market/city. Result count may be lower. Google Maps link does not need a new browser key; inline maps need the separate browser key described above.

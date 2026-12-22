@@ -1,6 +1,7 @@
 const Search = require("../models/Search");
 const Lead = require("../models/Lead");
 const SearchResult = require("../models/SearchResult");
+const { liveContactCache } = require("../services/liveContactEvidence");
 
 const getSearchResults = async (req, res) => {
   try {
@@ -58,6 +59,7 @@ const getSearchResults = async (req, res) => {
 
     const updatedResults = results.map((result) => ({
       ...result,
+      liveContactEvidence: liveContactCache.read(req.user.id, id, result._id),
       savedToMyLeads: savedPlaceIds.has(
         result.googlePlaceId
       ),

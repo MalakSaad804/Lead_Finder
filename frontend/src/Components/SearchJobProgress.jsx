@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import backendApi from "../api/backendApi";
+import AutomaticContactMap from "./AutomaticContactMap";
 
 function SearchJobProgress({
   job,
@@ -220,8 +221,9 @@ function SearchJobProgress({
             <div className="space-y-3">
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <h3 className="font-bold text-[#071B49]">Qualified Results ({results.length})</h3>
-                <span className="text-xs">Google Maps · live details on request</span>
+                <span className="text-xs">Google Maps · published website contact evidence</span>
               </div>
+              <p className="text-xs">Contact evidence appears automatically as leads qualify. It is temporary and may be unavailable after a server restart. Map links remain available.</p>
               <div className="grid gap-2 sm:grid-cols-3">
                 <input aria-label="Filter results" placeholder="Search city, country or niche" value={query}
                   onChange={e => setQuery(e.target.value)} className="rounded-lg border border-[#071B49] p-2"/>
@@ -237,16 +239,15 @@ function SearchJobProgress({
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-[#071B49] text-white"><tr>
-                    {["Country", "City", "Niche", "Details", "Action"].map(label => <th key={label} className="p-3">{label}</th>)}
+                    {["Country", "City", "Niche", "WhatsApp & Map", "Details", "Action"].map(label => <th key={label} className="p-3">{label}</th>)}
                   </tr></thead>
                   <tbody>{visibleResults.map(result => {
                     const saved = savedLeads[result.googlePlaceId] || result.savedToMyLeads;
                     return <tr key={result._id} className="border-b border-slate-200">
                       <td className="p-3">{result.country}</td><td className="p-3">{result.city}</td><td className="p-3">{result.niche}</td>
-                      <td className="p-3">
+                      <td className="p-3 align-top"><AutomaticContactMap result={result} /></td>
+                      <td className="p-3 align-top">
                         <button type="button" disabled={detailsLoading} onClick={() => showDetails(result)} className="underline text-[#071B49]">Load details</button>
-                        <a className="mt-1 block underline text-[#071B49]" target="_blank" rel="noopener noreferrer"
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(result.niche + " in " + result.city)}&query_place_id=${encodeURIComponent(result.googlePlaceId)}`}>Google Maps</a>
                       </td>
                       <td className="p-3">
                         <button type="button" onClick={() => handleSaveLead(result)} disabled={saved || savingLeads[result.googlePlaceId]}
@@ -274,8 +275,6 @@ function SearchJobProgress({
                     <p>Website: {details.business.website || "Not listed"}</p>
                     <p>Status: {details.business.businessStatus || "Unknown"}</p>
                     <p className="text-xs mt-2">Google Maps · not stored or exported</p>
-                    {availability?.ready && <button type="button" disabled={detailsLoading}
-                      onClick={() => showDetails({ _id: details.resultId }, true)} className="mt-2 underline text-[#071B49]">Recheck website evidence (uses another API request)</button>}
                   </>}
                   {details.inspection && <div className="mt-3 border-t pt-3 space-y-2">
                     <h4 className="font-semibold text-[#071B49]">Website Evidence</h4>
