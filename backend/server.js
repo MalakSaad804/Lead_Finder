@@ -24,6 +24,7 @@ const googlePlacesRoutes = require("./routes/googlePlacesRoutes");
 const searchRoutes = require("./routes/searchRoutes");
 const marketRoutes = require("./routes/marketRoutes");
 const dailyUsageRoutes = require("./routes/dailyUsageRoutes");
+const manualInspectionRoutes = require("./routes/manualInspectionRoutes");
 
 const connectDB = require("./config/db");
 
@@ -123,6 +124,7 @@ app.use("/api/google-places", googlePlacesRoutes);
 app.use("/api/search-jobs", searchRoutes);
 app.use("/api/markets", marketRoutes);
 app.use("/api/daily-usage", dailyUsageRoutes);
+app.use("/api/website-inspection", manualInspectionRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
@@ -193,6 +195,3 @@ const startServer = async () => {
 };
 
 startServer();
-
-
-

@@ -86,6 +86,7 @@ const searchConfig = Object.freeze({
   RETRY_DELAY_MS: 5000,
 
   // Website Inspection Settings
+  MANUAL_WEBSITE_INSPECTION_ENABLED: process.env.MANUAL_WEBSITE_INSPECTION_ENABLED === "true",
   WEBSITE_INSPECTION_ENABLED: process.env.WEBSITE_INSPECTION_ENABLED === "true",
 
   WEBSITE_TIMEOUT_MS: 30000,
@@ -99,4 +100,3 @@ const searchConfig = Object.freeze({
 });
 
 module.exports = searchConfig;
-

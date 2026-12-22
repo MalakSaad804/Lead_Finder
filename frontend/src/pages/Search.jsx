@@ -1,5 +1,6 @@
 import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
+import ManualWebsiteInspection from "../Components/ManualWebsiteInspection";
 import useSearchJob from "../hooks/useSearchJob";
 
 import MultiCityDropdown from "../Components/MultiCityDropdown";
@@ -1013,6 +1014,8 @@ function Search() {
           </form>
 
         </div>
+
+        <ManualWebsiteInspection />
 
         {jobs.length > 0 && (
           <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
