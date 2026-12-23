@@ -1,9 +1,32 @@
+﻿require("dotenv").config();
 
-require("dotenv").config();
+// Runtime Verification
+const isDevelopment =
+  process.env.NODE_ENV === "development" &&
+  !process.env.RENDER;
+
+if (isDevelopment) {
+  console.log("[Runtime Verification]", {
+    serverFile: __filename,
+    workingDirectory: process.cwd(),
+    controllerFile: require.resolve(
+      "./controllers/freeLeadController"
+    ),
+    inspectionServiceFile: require.resolve(
+      "./services/freeLeadInspectionService"
+    ),
+    wikidataServiceFile: require.resolve(
+      "./services/wikidataBusinessDiscoveryService"
+    ),
+    processId: process.pid,
+  });
+}
 
 // Security: Check JWT Secret
 if (!process.env.JWT_SECRET) {
-  console.error("JWT_SECRET is missing in environment variables!");
+  console.error(
+    "JWT_SECRET is missing in environment variables!"
+  );
   process.exit(1);
 }
 
@@ -12,10 +35,12 @@ const cors = require("cors");
 const axios = require("axios");
 const helmet = require("helmet");
 
+// Middleware
 const requestLogger = require("./middleware/requestLogger");
 const errorHandler = require("./middleware/errorMiddleware");
 const notFound = require("./middleware/notFoundMiddleware");
 
+// Existing Routes
 const leadRoutes = require("./routes/leadRoutes");
 const userRoutes = require("./routes/userRoutes");
 const searchHistoryRoutes = require("./routes/searchHistoryRoutes");
@@ -26,13 +51,26 @@ const marketRoutes = require("./routes/marketRoutes");
 const dailyUsageRoutes = require("./routes/dailyUsageRoutes");
 const manualInspectionRoutes = require("./routes/manualInspectionRoutes");
 const freeCatalogRoutes = require("./routes/freeCatalogRoutes");
+const freeLeadRoutes = require("./routes/freeLeadRoutes");
+const businessImportRoutes = require("./routes/businessImportRoutes");
 
+// Independent Background Search Routes
+const freeSearchJobRoutes = require("./routes/freeSearchJobRoutes");
+
+// Database Configuration
 const connectDB = require("./config/db");
 
+// Existing Google Search Worker
 const {
   startSearchWorker,
   stopSearchWorker,
 } = require("./services/searchWorkerService");
+
+// Independent Free Search Worker
+const {
+  startFreeSearchWorker,
+  stopFreeSearchWorker,
+} = require("./services/freeSearchWorkerService");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -46,9 +84,11 @@ if (process.env.RENDER === "true") {
 // Security Headers
 app.use(helmet());
 
-// CORS Middleware
+// CORS Configuration
 const allowedOrigins = [
   "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
   "https://lead-finder-project-nu.vercel.app",
   "https://lead-finder-frontend-ebon.vercel.app",
 ];
@@ -62,7 +102,9 @@ app.use(
 
       console.error("Blocked CORS origin:", origin);
 
-      return callback(new Error("Not allowed by CORS"));
+      return callback(
+        new Error("Not allowed by CORS")
+      );
     },
 
     credentials: true,
@@ -70,10 +112,35 @@ app.use(
 );
 
 // Body Parser
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 // Request Logger
 app.use(requestLogger);
+
+// Free Lead API Runtime Debugging
+if (isDevelopment) {
+  app.use("/api/free-leads", (req, res, next) => {
+    console.log("[Free Lead API Request]", {
+      method: req.method,
+      url: req.originalUrl,
+      processId: process.pid,
+    });
+
+    res.setHeader(
+      "X-Lead-Finder-Process",
+      String(process.pid)
+    );
+
+    res.on("finish", () => {
+      console.log("[Free Lead API Response]", {
+        statusCode: res.statusCode,
+        processId: process.pid,
+      });
+    });
+
+    next();
+  });
+}
 
 // Health Check Route
 app.get("/healthz", (req, res) => {
@@ -105,7 +172,10 @@ app.post("/api/countries/cities", async (req, res) => {
     return res.status(200).json(response.data);
 
   } catch (error) {
-    console.error("Cities API Error:", error.message);
+    console.error(
+      "Cities API Error:",
+      error.message
+    );
 
     return res.status(502).json({
       error: true,
@@ -115,20 +185,54 @@ app.post("/api/countries/cities", async (req, res) => {
   }
 });
 
-// Existing Routes
+// ========================================
+// Existing API Routes
+// ========================================
+
 app.use("/api/leads-test", leadRoutes);
+
 app.use("/api/leads", leadRoutes);
+
 app.use("/api/users", userRoutes);
+
 app.use("/api/search-history", searchHistoryRoutes);
+
 app.use("/api/export-history", exportHistoryRoutes);
+
 app.use("/api/google-places", googlePlacesRoutes);
+
 app.use("/api/search-jobs", searchRoutes);
+
 app.use("/api/markets", marketRoutes);
+
 app.use("/api/daily-usage", dailyUsageRoutes);
+
 app.use("/api/website-inspection", manualInspectionRoutes);
+
 app.use("/api/free-catalog", freeCatalogRoutes);
 
+// ========================================
+// Free Lead Search API
+// ========================================
+
+app.use("/api/free-leads", freeLeadRoutes);
+
+// ========================================
+// Independent Background Search API
+// ========================================
+
+app.use("/api/free-search-jobs", freeSearchJobRoutes);
+
+// ========================================
+// Business Import API
+// ========================================
+
+app.use("/api/business-import", businessImportRoutes);
+
+// ========================================
 // Home Route
+// ========================================
+
 app.get("/", (req, res) => {
   res.send("Lead Finder Backend is Running!");
 });
@@ -161,7 +265,7 @@ app.get("/api/test", (req, res) => {
 // Google Places API Configuration Test
 console.log(
   "Google Places API Key:",
-  process.env.GOOGLE_PLACES_API_KEY
+  process.env.GOOGLE_PLACES_API_KEY?.trim()
     ? "Configured"
     : "Not Configured"
 );
@@ -172,18 +276,81 @@ app.use(notFound);
 // Global Error Handling Middleware
 app.use(errorHandler);
 
+// ========================================
 // Start Server
+// ========================================
+
 const startServer = async () => {
   try {
+    // Connect MongoDB
     await connectDB();
 
-    // Start Background Search Worker
-    await startSearchWorker();
+    // Start Express Server
+    const server = app.listen(PORT);
 
-    app.listen(PORT, () => {
-      console.log(
-        `Server running on http://localhost:${PORT}`
+    // Server Listening Error
+    server.on("error", (error) => {
+      console.error(
+        "Server listening failed:",
+        error.message
       );
+
+      process.exit(1);
+    });
+
+    // Start workers only after server is listening
+    server.once("listening", async () => {
+      try {
+        // Existing Google Search Worker
+        await startSearchWorker();
+
+        // Independent Free Search Worker
+        await startFreeSearchWorker();
+
+        console.log(
+          "========================================"
+        );
+
+        console.log(
+          `Server running on http://localhost:${PORT}`
+        );
+
+        console.log(
+          "Process ID:", process.pid
+        );
+
+        console.log(
+          "Health Check: GET /healthz"
+        );
+
+        console.log(
+          "Free Lead Search API: POST /api/free-leads/search"
+        );
+
+        console.log(
+          "Free Background Search API: POST /api/free-search-jobs"
+        );
+
+        console.log(
+          "Free Search Availability: GET /api/free-search-jobs/availability"
+        );
+
+        console.log(
+          "Business Import API: POST /api/business-import"
+        );
+
+        console.log(
+          "========================================"
+        );
+
+      } catch (error) {
+        console.error(
+          "Worker startup failed:",
+          error.message
+        );
+
+        process.exit(1);
+      }
     });
 
   } catch (error) {

@@ -1,131 +1,552 @@
-const { extractWhatsAppNumber } = require("./leadQualificationService");
+const {
+  extractBusinessContactEvidence,
+  summarizeBusinessContactEvidence,
+} = require("./businessContactEvidenceService");
 
-// Static, bounded extraction. Script contents and comments are not treated as business statements.
-const decode = value => String(value || "").replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi, (match, code) => {
-  const names = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
-  const lower = code.toLowerCase();
-  if (Object.hasOwn(names, lower)) return names[lower];
-  const n = lower.startsWith("#x") ? parseInt(lower.slice(2), 16) : parseInt(lower.slice(1), 10);
-  return Number.isSafeInteger(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
-});
-const textOnly = value => decode(String(value || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
-const stripHidden = html => html.replace(/<!--[\s\S]*?-->/g, "")
-  .replace(/<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+
+const {
+  extractWhatsAppNumber,
+  normalizeWhatsAppNumber,
+} = require("./leadQualificationService");
+
+// Decode HTML entities
+const decode = (value) =>
+  String(value || "").replace(
+    /&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,
+    (match, code) => {
+      const names = {
+        amp: "&",
+        quot: '"',
+        apos: "'",
+        lt: "<",
+        gt: ">",
+        nbsp: " ",
+      };
+
+      const lower = code.toLowerCase();
+
+      if (Object.hasOwn(names, lower)) {
+        return names[lower];
+      }
+
+      const n = lower.startsWith("#x")
+        ? parseInt(lower.slice(2), 16)
+        : parseInt(lower.slice(1), 10);
+
+      return Number.isSafeInteger(n) &&
+        n >= 0 &&
+        n <= 0x10ffff &&
+        !(n >= 0xd800 && n <= 0xdfff)
+        ? String.fromCodePoint(n)
+        : "";
+    }
+  );
+
+// Convert HTML into plain text
+const textOnly = (value) =>
+  decode(
+    String(value || "").replace(/<[^>]*>/g, " ")
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+
+// Remove non-visible HTML content
+const stripHidden = (html) =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(
+      /<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      ""
+    );
+
+// Extract HTML attribute
 const attr = (tag, name) => {
-  const m = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\x60]+))`, "i"));
-  return m ? decode(m[1] ?? m[2] ?? m[3]) : "";
+  const m = tag.match(
+    new RegExp(
+      `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\x60]+))`,
+      "i"
+    )
+  );
+
+  return m
+    ? decode(m[1] ?? m[2] ?? m[3])
+    : "";
 };
 
-const widgets = [
-  { name: "Botpress", domains: ["cdn.botpress.cloud", "mediafiles.botpress.cloud"], type: "bot_platform" },
-  { name: "Chatbase", domains: ["chatbase.co"], type: "bot_platform" },
-  { name: "Tidio", domains: ["code.tidio.co"], type: "chat_widget" },
-  { name: "Intercom", domains: ["widget.intercom.io", "js.intercomcdn.com"], type: "chat_widget" },
-  { name: "Crisp", domains: ["client.crisp.chat"], type: "chat_widget" },
-  { name: "Tawk.to", domains: ["embed.tawk.to"], type: "chat_widget" },
-  { name: "Zendesk", domains: ["static.zdassets.com"], type: "chat_widget" },
-  { name: "LiveChat", domains: ["cdn.livechatinc.com"], type: "chat_widget" },
-  { name: "Manychat", domains: ["widget.manychat.com"], type: "automation_platform" },
-  { name: "HubSpot Chat", domains: ["js.usemessages.com"], type: "chat_widget" },
-  { name: "Drift", domains: ["js.driftt.com"], type: "chat_widget" },
-];
-const sameOrChild = (host, base) => host === base || host.endsWith("." + base);
-const contactPattern = /(?:contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|اتصل|تواصل|من[\s_-]*نحن|الدعم)/i;
-// Explicit published statements are indicative only, never actual account verification.
-const humanClaim = /(?:chat|speak|talk|connect)\s+(?:directly\s+)?(?:with|to)\s+(?:a\s+|our\s+)?(?:real\s+)?(?:human|person|agent|staff)|(?:human|live)\s+(?:agent|support)|(?:فريقنا|موظف|ممثل خدمة العملاء)/i;
-const automatedClaim = /(?:automated\s+(?:reply|response|assistant|chat)|(?:AI|virtual)\s+(?:assistant|agent)|chatbot|رد\s*آلي|مساعد\s*(?:افتراضي|آلي)|روبوت\s*محادثة)/i;
+// Extract publicly listed WhatsApp numbers
+function extractPublishedWhatsAppNumbers(text) {
+  const numbers = new Set();
 
+  const pattern =
+    /(?:whatsapp|whats\s*app|\u0648\u0627\u0679\u0633\s*\u0627\u06CC\u067E|\u0648\u0627\u062A\u0633\s*\u0627\u0628|\u0648\u0627\u062A\u0633\s*\u0622\u0628)\s*(?:number|contact|no\.?)?\s*[:\-]?\s*((?:\+|00)[1-9][\d\s().-]{6,22}\d)/gi;
+
+  for (const match of text.matchAll(pattern)) {
+    const number = normalizeWhatsAppNumber(
+      match[1]
+    );
+
+    if (number) {
+      numbers.add(number);
+    }
+
+    if (numbers.size >= 20) break;
+  }
+
+  return [...numbers];
+}
+
+// Supported Chatbot and Chat Widget Platforms
+const widgets = [
+  {
+    name: "Botpress",
+    domains: [
+      "cdn.botpress.cloud",
+      "mediafiles.botpress.cloud",
+    ],
+    type: "bot_platform",
+  },
+  {
+    name: "Chatbase",
+    domains: ["chatbase.co"],
+    type: "bot_platform",
+  },
+  {
+    name: "Tidio",
+    domains: ["code.tidio.co"],
+    type: "chat_widget",
+  },
+  {
+    name: "Intercom",
+    domains: [
+      "widget.intercom.io",
+      "js.intercomcdn.com",
+    ],
+    type: "chat_widget",
+  },
+  {
+    name: "Crisp",
+    domains: ["client.crisp.chat"],
+    type: "chat_widget",
+  },
+  {
+    name: "Tawk.to",
+    domains: ["embed.tawk.to"],
+    type: "chat_widget",
+  },
+  {
+    name: "Zendesk",
+    domains: ["static.zdassets.com"],
+    type: "chat_widget",
+  },
+  {
+    name: "LiveChat",
+    domains: ["cdn.livechatinc.com"],
+    type: "chat_widget",
+  },
+  {
+    name: "Manychat",
+    domains: ["widget.manychat.com"],
+    type: "automation_platform",
+  },
+  {
+    name: "HubSpot Chat",
+    domains: ["js.usemessages.com"],
+    type: "chat_widget",
+  },
+  {
+    name: "Drift",
+    domains: ["js.driftt.com"],
+    type: "chat_widget",
+  },
+];
+
+const sameOrChild = (host, base) =>
+  host === base || host.endsWith("." + base);
+
+// Contact page detection
+const contactPattern =
+  /(?:contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
+
+// Human support claims
+const humanClaim =
+  /(?:chat|speak|talk|connect)\s+(?:directly\s+)?(?:with|to)\s+(?:a\s+|our\s+)?(?:real\s+)?(?:human|person|agent|staff)|(?:human|live)\s+(?:agent|support)|(?:ÙØ±ÙŠÙ‚Ù†Ø§|Ù…ÙˆØ¸Ù|Ù…Ù…Ø«Ù„ Ø®Ø¯Ù…Ø© Ø§Ù„Ø¹Ù…Ù„Ø§Ø¡)/i;
+
+// Automated support claims
+const automatedClaim =
+  /(?:automated\s+(?:reply|response|assistant|chat)|(?:AI|virtual)\s+(?:assistant|agent)|chatbot|Ø±Ø¯\s*Ø¢Ù„ÙŠ|Ù…Ø³Ø§Ø¹Ø¯\s*(?:Ø§ÙØªØ±Ø§Ø¶ÙŠ|Ø¢Ù„ÙŠ)|Ø±ÙˆØ¨ÙˆØª\s*Ù…Ø­Ø§Ø¯Ø«Ø©)/i;
+
+// Analyze Website Page
 function analyzePage(html, pageUrl) {
   const source = String(html || "");
-  const uncommented = source.replace(/<!--[\s\S]*?-->/g, "").replace(/<(template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+
+  const uncommented = source
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(
+      /<(template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      ""
+    );
+
   const visible = stripHidden(source);
+
   const links = [];
   const candidates = [];
   const chatWidgets = [];
-  for (const match of visible.matchAll(/<a\b([^>]{0,4096})>/gi)) {
+
+  // =====================================
+  // 1. Detect WhatsApp Links
+  // =====================================
+
+  for (const match of visible.matchAll(
+    /<a\b([^>]{0,4096})>/gi
+  )) {
     try {
       const href = attr(match[1], "href");
+
       if (!href) continue;
+
       const url = new URL(href, pageUrl);
-      if (url.username || url.password) continue;
-      const fragment = visible.slice(match.index + match[0].length, match.index + match[0].length + 1024);
-      const close = fragment.search(/<\/a\s*>/i);
-      const nextAnchor = fragment.search(/<a\b/i);
-      const label = textOnly(close >= 0 && (nextAnchor < 0 || close < nextAnchor) ? fragment.slice(0, close) : "").slice(0, 180);
-      const number = extractWhatsAppNumber(url.href);
-      if (number) {
-        // Only the anchor's own published words can support a statement about this contact.
-        const context = [label, attr(match[1], "title"), attr(match[1], "aria-label")].filter(Boolean).join(" ").slice(0, 300);
-        const manual = humanClaim.test(context);
-        const automated = automatedClaim.test(context) && !/\b(?:not|no|without)\s+(?:an?\s+)?(?:automated|chatbot|bot|AI|virtual)/i.test(context);
-        links.push({ number, link: "https://wa.me/" + number.slice(1), pageUrl,
-          operationClaim: manual && automated ? "conflicting_claim" : manual ? "manual_claim" : automated ? "automated_claim" : "unknown",
-          excerpt: manual || automated ? context : null });
+
+      if (url.username || url.password) {
+        continue;
       }
-      if (url.origin === new URL(pageUrl).origin && !url.search && !url.hash && contactPattern.test(decodeURIComponent(url.pathname))) {
+
+      const fragment = visible.slice(
+        match.index + match[0].length,
+        match.index + match[0].length + 1024
+      );
+
+      const close = fragment.search(/<\/a\s*>/i);
+
+      const nextAnchor = fragment.search(/<a\b/i);
+
+      const label = textOnly(
+        close >= 0 &&
+          (nextAnchor < 0 || close < nextAnchor)
+          ? fragment.slice(0, close)
+          : ""
+      ).slice(0, 180);
+
+      const number = extractWhatsAppNumber(
+        url.href
+      );
+
+      if (number && links.length < 20) {
+        const context = [
+          label,
+          attr(match[1], "title"),
+          attr(match[1], "aria-label"),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .slice(0, 300);
+
+        const manual = humanClaim.test(context);
+
+        const automated =
+          automatedClaim.test(context) &&
+          !/\b(?:not|no|without)\s+(?:an?\s+)?(?:automated|chatbot|bot|AI|virtual)/i.test(
+            context
+          );
+
+        links.push({
+          number,
+
+          link:
+            "https://wa.me/" + number.slice(1),
+
+          pageUrl,
+
+          source: "published_link",
+
+          operationClaim:
+            manual && automated
+              ? "conflicting_claim"
+              : manual
+                ? "manual_claim"
+                : automated
+                  ? "automated_claim"
+                  : "unknown",
+
+          excerpt:
+            manual || automated
+              ? context
+              : null,
+        });
+      }
+
+      // Detect Contact and Support Pages
+      if (
+        candidates.length < 20 &&
+        url.origin === new URL(pageUrl).origin &&
+        !url.search &&
+        !url.hash &&
+        contactPattern.test(
+          decodeURIComponent(url.pathname)
+        )
+      ) {
         candidates.push(url.href);
       }
-    } catch { /* Ignore malformed anchors. */ }
-    if (links.length >= 20 && candidates.length >= 20) break;
+    } catch {
+      // Ignore malformed links
+    }
+
+    if (
+      links.length >= 20 &&
+      candidates.length >= 20
+    ) {
+      break;
+    }
   }
 
-  for (const match of uncommented.matchAll(/<(script|iframe)\b([^>]{0,4096})>/gi)) {
+  // =====================================
+  // 2. Detect Plain Text WhatsApp Numbers
+  // =====================================
+
+  const publishedNumbers =
+    extractPublishedWhatsAppNumbers(
+      textOnly(visible)
+    );
+
+  for (const number of publishedNumbers) {
+    if (links.length >= 20) break;
+
+    const alreadyExists = links.some(
+      (item) => item.number === number
+    );
+
+    if (!alreadyExists) {
+      links.push({
+        number,
+
+        link:
+          "https://wa.me/" + number.slice(1),
+
+        pageUrl,
+
+        source: "published_text",
+
+        operationClaim: "unknown",
+
+        excerpt: null,
+      });
+    }
+  }
+
+  // =====================================
+  // 3. Detect Chatbot and Chat Widgets
+  // =====================================
+
+  for (const match of uncommented.matchAll(
+    /<(script|iframe)\b([^>]{0,4096})>/gi
+  )) {
     try {
       const src = attr(match[2], "src");
+
       if (!src) continue;
+
       const url = new URL(src, pageUrl);
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
-      const vendor = widgets.find(item => item.domains.some(domain => sameOrChild(url.hostname, domain)));
-      if (vendor && !chatWidgets.some(item => item.name === vendor.name)) {
-        // Resource URL path only: never retain a widget's query parameters.
-        chatWidgets.push({ name: vendor.name, type: vendor.type, pageUrl, resourceHost: url.hostname });
+
+      if (
+        !["https:", "http:"].includes(
+          url.protocol
+        ) ||
+        url.username ||
+        url.password
+      ) {
+        continue;
       }
-    } catch { /* Ignore malformed src. */ }
+
+      const vendor = widgets.find((item) =>
+        item.domains.some((domain) =>
+          sameOrChild(url.hostname, domain)
+        )
+      );
+
+      if (
+        vendor &&
+        !chatWidgets.some(
+          (item) => item.name === vendor.name
+        )
+      ) {
+        chatWidgets.push({
+          name: vendor.name,
+          type: vendor.type,
+          pageUrl,
+          resourceHost: url.hostname,
+        });
+      }
+    } catch {
+      // Ignore malformed resources
+    }
   }
 
-  // Honor page-level opt-out signals conservatively.
-  const blocked = [...uncommented.matchAll(/<meta\b([^>]*)>/gi)].some(match =>
-    /^(robots|leadfinder)$/i.test(attr(match[1], "name")) && /\b(?:noindex|nosnippet|none)\b/i.test(attr(match[1], "content")));
+  // =====================================
+  // 4. Honor Website Opt-Out Policies
+  // =====================================
+
+  const blocked = [
+    ...uncommented.matchAll(/<meta\b([^>]*)>/gi),
+  ].some(
+    (match) =>
+      /^(robots|leadfinder)$/i.test(
+        attr(match[1], "name")
+      ) &&
+      /\b(?:noindex|nosnippet|none)\b/i.test(
+        attr(match[1], "content")
+      )
+  );
+
+  // =====================================
+  // 5. Return Page Evidence
+  // =====================================
+
   return {
     optedOut: blocked,
-    title: textOnly(source.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]).slice(0, 200),
+
+    ...(!blocked
+      ? extractBusinessContactEvidence(source, pageUrl)
+      : {}),
+
+    title: textOnly(
+      source.match(
+        /<title\b[^>]*>([\s\S]*?)<\/title>/i
+      )?.[1]
+    ).slice(0, 200),
+
     whatsappContacts: links.slice(0, 20),
+
     chatWidgets,
-    candidatePages: [...new Set(candidates)].slice(0, 20),
+
+    candidatePages: [
+      ...new Set(candidates),
+    ].slice(0, 20),
   };
 }
 
+// =====================================
+// Summarize All Website Evidence
+// =====================================
+
 function summarizeEvidence(pages, complete) {
-  const contacts = pages.flatMap(page => page.whatsappContacts);
+  const businessContactEvidence =
+    summarizeBusinessContactEvidence(
+      pages.filter(page => !page.optedOut)
+    );
+  const contacts = pages.flatMap(
+    (page) => page.whatsappContacts
+  );
+
   const byNumber = new Map();
+
+  // Remove Duplicate WhatsApp Numbers
   for (const contact of contacts) {
     const old = byNumber.get(contact.number);
-    if (!old) byNumber.set(contact.number, { ...contact });
-    else if (old.operationClaim === "unknown" && contact.operationClaim !== "unknown") byNumber.set(contact.number, { ...contact });
-    else if (contact.operationClaim !== "unknown" && old.operationClaim !== contact.operationClaim) {
+
+    if (!old) {
+      byNumber.set(contact.number, {
+        ...contact,
+      });
+    } else if (
+      old.operationClaim === "unknown" &&
+      contact.operationClaim !== "unknown"
+    ) {
+      byNumber.set(contact.number, {
+        ...contact,
+      });
+    } else if (
+      contact.operationClaim !== "unknown" &&
+      old.operationClaim !==
+        contact.operationClaim
+    ) {
       old.operationClaim = "conflicting_claim";
       old.excerpt = null;
     }
   }
-  const whatsappContacts = [...byNumber.values()];
+
+  const whatsappContacts = [
+    ...byNumber.values(),
+  ];
+
+  // Remove Duplicate Chat Widgets
   const observations = new Map();
-  for (const page of pages) for (const widget of page.chatWidgets) {
-    if (!observations.has(widget.name)) observations.set(widget.name, widget);
+
+  for (const page of pages) {
+    for (const widget of page.chatWidgets) {
+      if (!observations.has(widget.name)) {
+        observations.set(widget.name, widget);
+      }
+    }
   }
-  const chatWidgets = [...observations.values()];
-  const primary = whatsappContacts.find(item => item.operationClaim === "manual_claim") || whatsappContacts[0];
-  const bot = chatWidgets.find(item => item.type === "bot_platform");
+
+  const chatWidgets = [
+    ...observations.values(),
+  ];
+
+  // Select Primary WhatsApp Contact
+  const primary =
+    whatsappContacts.find(
+      (item) =>
+        item.operationClaim === "manual_claim"
+    ) ||
+    whatsappContacts.find(
+      (item) =>
+        item.source === "published_link"
+    ) ||
+    whatsappContacts[0];
+
+  // Detect Known Bot Platform
+  const bot = chatWidgets.find(
+    (item) => item.type === "bot_platform"
+  );
+
+  // Final Website Evidence
   return {
-    whatsappContacts, whatsappFound: Boolean(primary),
-    whatsappLink: primary?.link || null, whatsappNumber: primary?.number || null,
-    whatsappEvidenceUrl: primary?.pageUrl || null,
-    whatsappOperationClaim: primary?.operationClaim || "unknown",
-    whatsappClaimExcerpt: primary?.excerpt || null,
-    whatsappVerified: false, whatsappType: "unknown", whatsappTypeVerified: false,
-    chatWidgets, chatbotFound: bot ? true : null, chatbotName: bot?.name || null,
-    // No widget observed is NOT proof that no chatbot exists.
-    chatWidgetStatus: chatWidgets.length ? "detected" : complete && pages.length ? "not_detected_static" : "unknown",
+    whatsappContacts,
+
+    ...businessContactEvidence,
+
+    whatsappFound: Boolean(primary),
+
+    whatsappLink: primary?.link || null,
+
+    whatsappNumber: primary?.number || null,
+
+    whatsappSource: primary?.source || null,
+
+    whatsappEvidenceUrl:
+      primary?.pageUrl || null,
+
+    whatsappOperationClaim:
+      primary?.operationClaim || "unknown",
+
+    whatsappClaimExcerpt:
+      primary?.excerpt || null,
+
+    whatsappVerified: false,
+
+    whatsappType: "unknown",
+
+    whatsappTypeVerified: false,
+
+    chatWidgets,
+
+    chatbotFound: bot ? true : null,
+
+    chatbotName: bot?.name || null,
+
+    chatWidgetStatus: chatWidgets.length
+      ? "detected"
+      : complete && pages.length
+        ? "not_detected_static"
+        : "unknown",
   };
 }
 
-module.exports = { analyzePage, summarizeEvidence, decode };
+// Export Functions
+module.exports = {
+  analyzePage,
+  summarizeEvidence,
+  extractPublishedWhatsAppNumbers,
+  decode,
+};
+

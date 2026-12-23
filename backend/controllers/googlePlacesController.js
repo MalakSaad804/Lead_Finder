@@ -195,7 +195,9 @@ const searchGooglePlaces = async (req, res) => {
         city,
         niche,
         pageToken,
-        includeContactFields: require("../config/searchConfig").SEARCH_CONTACT_FIELDS_ENABLED,
+        includeContactFields:
+          require("../services/googlePlacesService").isDemoMode() ||
+          require("../config/searchConfig").SEARCH_CONTACT_FIELDS_ENABLED,
       })
     );
 
@@ -259,7 +261,7 @@ const searchGooglePlaces = async (req, res) => {
       pagination: {
         page,
 
-        limit: DEFAULT_LIMIT,
+        limit: require("../services/googlePlacesService").isDemoMode() ? 5 : DEFAULT_LIMIT,
 
         total: null,
 

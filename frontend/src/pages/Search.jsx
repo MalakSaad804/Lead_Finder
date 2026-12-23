@@ -1,9 +1,10 @@
-import LeadCountSelector from "../Components/LeadCountSelector";
+﻿import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
 import ManualWebsiteInspection from "../Components/ManualWebsiteInspection";
 import BusinessContactMap from "../Components/BusinessContactMap";
 import { summarizeCardEvidence } from "../utils/businessPresentation";
 import useSearchJob from "../hooks/useSearchJob";
+import useFreeSearchJob from "../hooks/useFreeSearchJob";
 
 import MultiCityDropdown from "../Components/MultiCityDropdown";
 
@@ -299,6 +300,7 @@ function Search() {
 
   // Clear Previous Results
   const clearSearchResults = () => {
+    freeSearch.resetJob();
     setLeads([]);
     setOpenMapKey(null);
     setCurrentPage(1);
@@ -502,8 +504,10 @@ function Search() {
     }));
   };
 
-  const [backgroundMode, setBackgroundMode] = useState(true);
-  const automaticSearch = backgroundMode || selectedCities.length > 1;
+  const [freeMode, setFreeMode] = useState(true);
+  const [freeLimit, setFreeLimit] = useState(10);
+  const [backgroundMode, setBackgroundMode] = useState(false);
+  const automaticSearch = !freeMode && (backgroundMode || selectedCities.length > 1);
 
   const {
     job,
@@ -519,10 +523,28 @@ function Search() {
     jobs, availability, historyError, refreshHistory, openJob,
   } = useSearchJob();
 
+  const freeSearch = useFreeSearchJob();
+
+  const freeBusy =
+    freeSearch.isRunning || freeSearch.loading;
+
+  useEffect(() => {
+    if (freeSearch.job) {
+      setFreeMode(true);
+      setSearched(true);
+    }
+  }, [freeSearch.job?._id]);
+
+  useEffect(() => {
+    if (freeMode && freeSearch.job) {
+      setLeads(freeSearch.results);
+    }
+  }, [freeMode, freeSearch.job, freeSearch.results]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (jobRunning || jobLoading || loading || savingLeadId) return;
+    if (freeBusy || jobRunning || jobLoading || loading || savingLeadId) return;
 
     clearSearchResults();
 
@@ -538,6 +560,26 @@ function Search() {
       );
 
       setSearched(true);
+
+      return;
+    }
+
+    if (freeMode) {
+      setSearched(true);
+
+      if (selectedCities.length !== 1) {
+        setError("Free search supports one city per request.");
+        return;
+      }
+
+      resetJob();
+
+      await freeSearch.startJob({
+        country: filters.country,
+        city: selectedCities[0].name,
+        niche: filters.niche,
+        requestedLeads: freeLimit,
+      });
 
       return;
     }
@@ -571,7 +613,7 @@ function Search() {
     if (
       page < 1 ||
       page === currentPage ||
-      jobRunning || jobLoading || loading ||
+      freeBusy || jobRunning || jobLoading || loading ||
       savingLeadId
     ) {
       return;
@@ -596,10 +638,12 @@ function Search() {
 
   // Reset Filters
   const handleReset = () => {
-    if (jobRunning || jobLoading || loading || savingLeadId) return;
+    if (freeBusy || jobRunning || jobLoading || loading || savingLeadId) return;
 
     resetFilters();
-    setBackgroundMode(true);
+    setBackgroundMode(false);
+    setFreeMode(true);
+    setFreeLimit(10);
 
     clearSearchResults();
 
@@ -629,6 +673,62 @@ function Search() {
   };
 
   // Save Google Places Lead
+  // Save verified server-side free search reference
+  const handleAddFreeLead = async (business) => {
+    if (savingLeadId || loading || freeBusy) return;
+
+    if (business.source !== "Wikidata") return;
+
+    const resultId = String(business._id || "");
+
+    if (!/^[a-fA-F0-9]{24}$/.test(resultId)) {
+      setError("Invalid search result. Please search again.");
+      return;
+    }
+
+    const leadKey = `free-${resultId}`;
+
+    try {
+      setSavingLeadId(leadKey);
+
+      setSaveMessages(previous => ({
+        ...previous,
+        [leadKey]: null,
+      }));
+
+      await backendApi.post("/leads", {
+        source: "Wikidata",
+        freeSearchResultId: resultId,
+      });
+
+      setSaveMessages(previous => ({
+        ...previous,
+        [leadKey]: {
+          type: "success",
+          text: "Lead saved successfully!",
+        },
+      }));
+
+    } catch (err) {
+      const isDuplicate =
+        err.response?.status === 409;
+
+      setSaveMessages(previous => ({
+        ...previous,
+        [leadKey]: {
+          type: isDuplicate ? "warning" : "error",
+          text: isDuplicate
+            ? "This business is already saved in My Leads."
+            : err.response?.data?.message ||
+              "Unable to save lead. Please try again.",
+        },
+      }));
+
+    } finally {
+      setSavingLeadId("");
+    }
+  };
+
   const handleAddLead = async (place) => {
     if (savingLeadId || loading) return;
 
@@ -744,7 +844,7 @@ function Search() {
           </h1>
 
           <p className="mt-2 text-gray-600">
-            Find businesses using Google Places API.
+            {freeMode ? "Automatically discover businesses, inspect websites and view locations using Google Maps." : "Find businesses using Google Places API."}
           </p>
 
         </div>
@@ -795,7 +895,7 @@ function Search() {
                   (item) => item.country
                 )}
                 disabled={
-                  jobRunning || jobLoading || loading ||
+                  freeBusy || jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError
@@ -812,7 +912,7 @@ function Search() {
                 onClear={handleClearCities}
                 loading={citiesLoading}
                 disabled={
-                  jobRunning || jobLoading || loading ||
+                  freeBusy || jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   !filters.country ||
                   !!citiesError ||
@@ -831,7 +931,7 @@ function Search() {
                 }
                 options={niches}
                 disabled={
-                  jobRunning || jobLoading || loading ||
+                  freeBusy || jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError ||
@@ -857,6 +957,22 @@ function Search() {
               </p>
             )}
 
+            <div className="mt-6 space-y-3">
+              <label className="flex items-center gap-3 font-semibold text-[#071B49]">
+                <input type="checkbox" checked={freeMode}
+                  disabled={freeBusy || loading || jobRunning || jobLoading || !!savingLeadId}
+                  onChange={e => { setFreeMode(e.target.checked); clearSearchResults(); setSearched(false); setError(""); }} />
+                Automatic Business Search (No Billing)
+              </label>
+              {freeMode && <div>
+                <label className="block text-sm">Websites to inspect (one city)</label>
+                <select value={freeLimit} disabled={loading || freeBusy} onChange={e => setFreeLimit(Number(e.target.value))} className="mt-2 rounded-lg border p-2">
+                  {[1, 3, 5, 10, 20, 30, 50].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <p className="mt-2 text-sm">Automatically discovers businesses using Wikidata and local records. Website inspection may take several minutes.</p>
+              </div>}
+            </div>
+            {!freeMode && <>
             {/* Background Search Settings */}
             <div className="mt-6 space-y-5">
               <label className="flex items-center gap-3 text-sm font-semibold text-[#071B49]">
@@ -941,6 +1057,7 @@ function Search() {
               </div>
             )}
 
+            </>}
             {automaticSearch && availability?.ready !== true && (
               <p role="status" className="mt-4 rounded-lg border border-[#071B49] p-3 text-sm">
                 {availability?.reason || "Checking automatic search availability…"}
@@ -955,8 +1072,8 @@ function Search() {
               <button
                 type="submit"
                 disabled={
-                  jobRunning || jobLoading || loading ||
-                  ((backgroundMode || selectedCities.length > 1) && availability?.ready !== true) ||
+                  freeBusy || jobRunning || jobLoading || loading ||
+                  (automaticSearch && availability?.ready !== true) ||
                   !!savingLeadId ||
                   countriesLoading ||
                   !!countriesError ||
@@ -974,7 +1091,7 @@ function Search() {
                 type="button"
                 onClick={handleReset}
                 disabled={
-                  jobRunning || jobLoading || loading || !!savingLeadId
+                  freeBusy || jobRunning || jobLoading || loading || !!savingLeadId
                 }
                 className="rounded-lg border border-[#071B49] bg-white px-7 py-3 font-semibold text-[#071B49] hover:bg-blue-50 disabled:opacity-50"
               >
@@ -987,7 +1104,7 @@ function Search() {
 
         </div>
 
-        {!automaticSearch && <div ref={inspectionPanelRef}>
+        {!freeMode && !automaticSearch && <div ref={inspectionPanelRef}>
           <ManualWebsiteInspection
             key={inspectionTarget?.id || "standalone"}
             selectedBusiness={inspectionTarget}
@@ -1031,7 +1148,310 @@ function Search() {
         />
 
         {/* Google Places Results */}
-        {searched && !automaticSearch && (
+                {freeMode && freeSearch.job && (
+          <section className="mt-6 space-y-4 rounded-xl border border-[#071B49] bg-white p-6">
+
+            <h2 className="text-xl font-bold text-[#071B49]">
+              Automatic Search Progress
+            </h2>
+
+            <p className="font-semibold capitalize">
+              Status: {freeSearch.job.status}
+            </p>
+
+            <div
+              role="progressbar"
+              aria-valuenow={freeSearch.job.progress || 0}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-4 overflow-hidden rounded-full border border-[#071B49]"
+            >
+              <div
+                className="h-full bg-[#071B49] transition-all duration-500"
+                style={{
+                  width: `${Math.min(100, Math.max(0, freeSearch.job.progress || 0))}%`,
+                }}
+              />
+            </div>
+
+            <p className="text-center font-bold text-[#071B49]">
+              {freeSearch.job.progress || 0}% Completed
+            </p>
+
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              {[
+                ["Businesses Found", freeSearch.job.totalBusinesses],
+                ["Websites Inspected", freeSearch.job.inspectedBusinesses],
+                ["WhatsApp Leads", freeSearch.job.whatsappLeads],
+                ["Chatbots Detected", freeSearch.job.chatbotLeads],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="rounded-lg border border-[#071B49] p-4"
+                >
+                  <p className="text-sm">{label}</p>
+                  <p className="mt-2 text-2xl font-bold text-[#071B49]">
+                    {value || 0}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {freeSearch.job.currentBusiness && (
+              <p>
+                Inspecting: {freeSearch.job.currentBusiness}
+              </p>
+            )}
+
+            {freeSearch.job.errorMessage && (
+              <p role="alert">
+                {freeSearch.job.errorMessage}
+              </p>
+            )}
+
+            {freeSearch.isRunning && (
+              <button
+                type="button"
+                onClick={freeSearch.cancelJob}
+                disabled={
+                  freeSearch.loading ||
+                  freeSearch.job.status === "cancelling"
+                }
+                className="rounded-lg bg-[#071B49] px-5 py-3 font-semibold text-white disabled:opacity-50"
+              >
+                {freeSearch.job.status === "cancelling"
+                  ? "Cancelling..."
+                  : "Cancel Search"}
+              </button>
+            )}
+
+          </section>
+        )}
+
+        {freeMode && freeSearch.error && (
+          <div role="alert" className="mt-5 rounded-lg border border-[#071B49] bg-white p-4">
+            <p>{freeSearch.error}</p>
+
+            {freeSearch.job && (
+              <button
+                type="button"
+                onClick={freeSearch.refreshJob}
+                className="mt-2 font-semibold text-[#071B49] underline"
+              >
+                Refresh Progress
+              </button>
+            )}
+          </div>
+        )}
+
+{freeMode && searched && (
+  <section className="mt-8 space-y-5">
+
+    <h2 className="text-2xl font-bold text-[#071B49]">
+      Automatic Business Search Results
+    </h2>
+
+    {loading && (
+      <div
+        role="status"
+        className="rounded-xl border border-[#071B49] bg-white p-6"
+      >
+        Discovering businesses and inspecting websites.
+        Please wait...
+      </div>
+    )}
+
+    {error && (
+      <div
+        role="alert"
+        className="rounded-lg border border-[#071B49] bg-white p-4"
+      >
+        {error}
+      </div>
+    )}
+
+    {!loading && !error && (
+      <>
+        {/* Statistics */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+
+          <div className="rounded-xl border border-[#071B49] bg-white p-5">
+            <p className="font-semibold text-[#071B49]">
+              Total Businesses
+            </p>
+            <p className="mt-2 text-3xl font-bold text-[#071B49]">
+              {leads.length}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-[#071B49] bg-white p-5">
+            <p className="font-semibold text-[#071B49]">
+              Published WhatsApp Contacts
+            </p>
+            <p className="mt-2 text-3xl font-bold text-[#071B49]">
+              {leads.filter(
+                lead => lead.whatsappFound === true
+              ).length}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-[#071B49] bg-white p-5">
+            <p className="font-semibold text-[#071B49]">
+              Chatbots Detected
+            </p>
+            <p className="mt-2 text-3xl font-bold text-[#071B49]">
+              {leads.filter(
+                lead => lead.chatbotFound === true
+              ).length}
+            </p>
+          </div>
+
+        </div>
+
+        {/* Empty Results */}
+        {!freeBusy && leads.length === 0 && (
+          <div className="rounded-xl border border-[#071B49] bg-white p-8 text-center">
+
+            <h3 className="text-lg font-bold text-[#071B49]">
+              No Businesses Found
+            </h3>
+
+            <p className="mt-2 text-sm">
+              No matching business websites were
+              discovered for your selected filters.
+            </p>
+
+          </div>
+        )}
+
+        {/* Business Cards */}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
+          {leads.map((place, index) => {
+
+            const leadKey = String(
+              place.id ||
+              place.wikidataId ||
+              `free-business-${index}`
+            );
+
+            const business = {
+              ...place,
+
+              country:
+                place.country ||
+                filters.country,
+
+              city:
+                place.city ||
+                selectedCities[0]?.name ||
+                "",
+
+              niche:
+                place.niche ||
+                filters.niche,
+            };
+
+            return (
+              <article
+                key={leadKey}
+                className="space-y-4 rounded-xl border border-[#071B49] bg-white p-5 shadow-sm"
+              >
+
+                <div>
+                  <p className="font-semibold text-[#071B49]">
+                    {business.niche}
+                  </p>
+
+                  <p className="mt-1 text-xs">
+                    Discovery Source:{" "}
+                    {business.source || "Unknown"}
+                  </p>
+                </div>
+
+                <BusinessContactMap
+                  place={business}
+
+                  websiteLink={getWebsiteLink(
+                    business.website
+                  )}
+
+                  showMap={
+                    openMapKey === null
+                      ? index === 0
+                      : openMapKey === leadKey
+                  }
+
+                  onToggleMap={() =>
+                    setOpenMapKey(previous =>
+                      (
+                        previous === null
+                          ? index === 0
+                          : previous === leadKey
+                      )
+                        ? ""
+                        : leadKey
+                    )
+                  }
+                />
+
+                {/* Secure Free Search Add Lead */}
+                <div className="mt-5 border-t border-[#071B49] pt-4">
+
+                  {business.source === "Manual" ? (
+                    <p className="font-semibold text-[#071B49]">
+                      Already in My Leads
+                    </p>
+                  ) : business.source === "Wikidata" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleAddFreeLead(business)}
+                        disabled={
+                          !!savingLeadId ||
+                          freeBusy ||
+                          loading ||
+                          !business._id ||
+                          ["success", "warning"].includes(
+                            saveMessages[`free-${business._id}`]?.type
+                          )
+                        }
+                        className="rounded-lg bg-[#071B49] px-5 py-3 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {savingLeadId === `free-${business._id}`
+                          ? "Saving..."
+                          : saveMessages[`free-${business._id}`]?.type === "success"
+                          ? "Lead Saved"
+                          : saveMessages[`free-${business._id}`]?.type === "warning"
+                          ? "Already Saved"
+                          : "Add Lead"}
+                      </button>
+
+                      {saveMessages[`free-${business._id}`] && (
+                        <p
+                          role="status"
+                          className="mt-3 text-sm font-semibold text-[#071B49]"
+                        >
+                          {saveMessages[`free-${business._id}`].text}
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                </div>
+
+
+              </article>
+            );
+          })}
+
+        </div>
+      </>
+    )}
+
+  </section>
+)}
+{!freeMode && searched && !automaticSearch && (
           <div className="mt-8">
 
             {/* Results Heading */}
@@ -1222,7 +1642,7 @@ function Search() {
                               }
                               disabled={
                                 !!savingLeadId ||
-                                jobRunning || jobLoading || loading ||
+                                freeBusy || jobRunning || jobLoading || loading ||
                                 saveMessage?.type ===
                                   "success"
                               }
@@ -1288,7 +1708,7 @@ function Search() {
                           )
                         }
                         disabled={
-                          jobRunning || jobLoading || loading ||
+                          freeBusy || jobRunning || jobLoading || loading ||
                           !!savingLeadId ||
                           !pagination.hasPrevPage
                         }
@@ -1311,7 +1731,7 @@ function Search() {
                           )
                         }
                         disabled={
-                          jobRunning || jobLoading || loading ||
+                          freeBusy || jobRunning || jobLoading || loading ||
                           !!savingLeadId ||
                           !pagination.hasNextPage
                         }
@@ -1355,3 +1775,9 @@ function Search() {
 }
 
 export default Search;
+
+
+
+
+
+

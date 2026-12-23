@@ -21,6 +21,7 @@
     "helmet": "^9.0.0",
     "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
+    "libphonenumber-js": "^1.13.19",
     "mongoose": "^9.13.2",
     "playwright": "^1.65.2"
   },

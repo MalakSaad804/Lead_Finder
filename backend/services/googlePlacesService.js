@@ -1,20 +1,38 @@
-
 const axios = require("axios");
+const { searchFields } = require("./googlePlacesFields");
 
-// Google Places API URLs
 const GOOGLE_PLACES_BASE_URL =
   "https://places.googleapis.com/v1/places";
 
 const GOOGLE_PLACES_SEARCH_URL =
   `${GOOGLE_PLACES_BASE_URL}:searchText`;
 
+// Local Demo Mode
+const isDemoMode = () =>
+  process.env.NODE_ENV === "development" &&
+  process.env.GOOGLE_MAPS_DEMO_MODE === "true" &&
+  !process.env.RENDER;
+
 // Get Google Places API Key
 const getApiKey = () => {
-  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
+  const demoRequested =
+    process.env.GOOGLE_MAPS_DEMO_MODE === "true";
+
+  if (demoRequested && !isDemoMode()) {
+    throw new Error(
+      "Google Maps Demo Mode is restricted to local development."
+    );
+  }
+
+  const apiKey = isDemoMode()
+    ? process.env.GOOGLE_MAPS_DEMO_KEY
+    : process.env.GOOGLE_PLACES_API_KEY;
 
   if (!apiKey || !apiKey.trim()) {
     throw new Error(
-      "Google Places API key is missing."
+      isDemoMode()
+        ? "Google Maps Demo Key is missing."
+        : "Google Places API key is missing."
     );
   }
 
@@ -26,72 +44,67 @@ const validText = (value) =>
   typeof value === "string" &&
   value.trim().length > 0;
 
-const { searchFields } = require("./googlePlacesFields");
-
 // Google Place Details Fields
-const DETAILS_FIELDS = [
+const BASIC_DETAILS_FIELDS = [
   "id",
   "displayName",
   "formattedAddress",
   "location",
   "googleMapsUri",
   "businessStatus",
+  "attributions",
+];
+
+const CONTACT_DETAILS_FIELDS = [
   "nationalPhoneNumber",
   "internationalPhoneNumber",
   "websiteUri",
-  "rating",
-  "userRatingCount",
-  "attributions",
-].join(",");
+];
 
-// Format Google Places Business Data
-const formatBusiness = (place) => {
-  return {
-    id: place.id || "",
+// Format Business Data
+const formatBusiness = (place) => ({
+  id: place.id || "",
 
-    googlePlaceId: place.id || "",
+  googlePlaceId: place.id || "",
 
-    name: place.displayName?.text || "",
+  name: place.displayName?.text || "",
 
-    address: place.formattedAddress || "",
+  address: place.formattedAddress || "",
 
-    phone:
-      place.internationalPhoneNumber ||
-      place.nationalPhoneNumber ||
-      "",
+  phone:
+    place.internationalPhoneNumber ||
+    place.nationalPhoneNumber ||
+    "",
 
-    website: place.websiteUri || "",
+  website: place.websiteUri || "",
 
-    latitude:
-      place.location?.latitude ?? null,
+  latitude:
+    place.location?.latitude ?? null,
 
-    longitude:
-      place.location?.longitude ?? null,
+  longitude:
+    place.location?.longitude ?? null,
 
-    rating: place.rating ?? null,
+  rating: place.rating ?? null,
 
-    userRatingCount:
-      place.userRatingCount ?? null,
+  userRatingCount:
+    place.userRatingCount ?? null,
 
-    mapLink: place.googleMapsUri || "",
+  mapLink: place.googleMapsUri || "",
 
-    businessStatus:
-      place.businessStatus || "",
+  businessStatus:
+    place.businessStatus || "",
 
-    attributions: Array.isArray(place.attributions)
-      ? place.attributions
-      : [],
+  attributions: Array.isArray(place.attributions)
+    ? place.attributions
+    : [],
 
-    source: "Google Places",
-  };
-};
+  source: "Google Places",
+});
 
-// Handle Google Places API Errors
+// Handle API Errors
 const handleGooglePlacesError = (error) => {
   const status = error.response?.status;
-
-  const googleError =
-    error.response?.data?.error;
+  const googleError = error.response?.data?.error;
 
   console.error(
     "Google Places API Error:",
@@ -100,34 +113,54 @@ const handleGooglePlacesError = (error) => {
   );
 
   if (status === 429) {
-    throw Object.assign(new Error("Google Places API quota exceeded. Please try again later."), { code: "GOOGLE_QUOTA" });
+    throw Object.assign(
+      new Error(
+        "Google Places API quota exceeded. Please try again later."
+      ),
+      { code: "GOOGLE_QUOTA" }
+    );
   }
 
   if (status === 403 || status === 401) {
     throw new Error(
-      "Google Places API access denied. Check API key, restrictions and billing."
+      isDemoMode()
+        ? "Google Maps Demo Key access denied. Check key restrictions and supported APIs."
+        : "Google Places API access denied. Check API configuration."
     );
   }
 
   if (status === 400) {
     throw new Error(
-      "Invalid Google Places request. Please check your search filters or API configuration."
+      "Invalid Google Places request."
     );
   }
 
   if (status === 404) {
-    throw Object.assign(new Error("Google Places business not found."), { code: "PLACE_NOT_FOUND" });
+    throw Object.assign(
+      new Error("Google Places business not found."),
+      { code: "PLACE_NOT_FOUND" }
+    );
   }
 
   if (
     error.code === "ECONNABORTED" ||
     error.code === "ETIMEDOUT"
   ) {
-    throw Object.assign(new Error("Google Places request timed out. Please try again."), { retryable: true });
+    throw Object.assign(
+      new Error(
+        "Google Places request timed out."
+      ),
+      { retryable: true }
+    );
   }
 
   if (status >= 500) {
-    throw Object.assign(new Error("Google Places service is temporarily unavailable."), { retryable: true });
+    throw Object.assign(
+      new Error(
+        "Google Places service is temporarily unavailable."
+      ),
+      { retryable: true }
+    );
   }
 
   throw new Error(
@@ -135,7 +168,7 @@ const handleGooglePlacesError = (error) => {
   );
 };
 
-// Search Businesses Using Google Places API
+// Search Businesses
 const searchGooglePlaces = async ({
   country,
   city,
@@ -146,7 +179,6 @@ const searchGooglePlaces = async ({
 }) => {
   const apiKey = getApiKey();
 
-  // Validate Search Filters
   if (
     !validText(country) ||
     !validText(city) ||
@@ -157,7 +189,6 @@ const searchGooglePlaces = async ({
     );
   }
 
-  // Validate Page Token
   if (
     pageToken !== undefined &&
     pageToken !== null &&
@@ -168,40 +199,60 @@ const searchGooglePlaces = async ({
     );
   }
 
+  if (!["en", "ar"].includes(languageCode)) {
+    throw new Error(
+      "Unsupported discovery language."
+    );
+  }
+
+  const contactFieldsAllowed =
+    includeContactFields === true &&
+    (
+      isDemoMode() ||
+      process.env.SEARCH_CONTACT_FIELDS_ENABLED === "true"
+    );
+
   try {
-    if (!["en", "ar"].includes(languageCode)) throw new Error("Unsupported discovery language.");
-    const textQuery = languageCode === "ar"
-      ? `${niche.trim()} في ${city.trim()}، ${country.trim()}`
-      : `${niche.trim()} in ${city.trim()}, ${country.trim()}`;
+    const textQuery =
+      languageCode === "ar"
+        ? `${niche.trim()} في ${city.trim()}، ${country.trim()}`
+        : `${niche.trim()} in ${city.trim()}, ${country.trim()}`;
 
     console.log(
       "Google Places Search:",
       textQuery
     );
 
-    // Search Request Body
+    console.log(
+      "Google Maps Demo Mode:",
+      isDemoMode()
+    );
+
+    console.log(
+      "Contact Fields Enabled:",
+      contactFieldsAllowed
+    );
+
     const payload = {
       textQuery,
-      pageSize: 20,
+      pageSize: isDemoMode() ? 5 : 20,
       languageCode,
     };
 
-    // Google Places Pagination
     if (pageToken) {
       payload.pageToken = pageToken;
     }
 
-    // Send Search Request
     const response = await axios.post(
       GOOGLE_PLACES_SEARCH_URL,
       payload,
       {
         headers: {
           "Content-Type": "application/json",
-
           "X-Goog-Api-Key": apiKey,
-
-          "X-Goog-FieldMask": searchFields(includeContactFields),
+          "X-Goog-FieldMask": searchFields(
+            contactFieldsAllowed
+          ),
         },
 
         timeout: 20000,
@@ -214,7 +265,6 @@ const searchGooglePlaces = async ({
       ? response.data.places
       : [];
 
-    // Format Search Results
     const businesses = places
       .map(formatBusiness)
       .filter(
@@ -233,17 +283,15 @@ const searchGooglePlaces = async ({
       nextPageToken:
         response.data?.nextPageToken || null,
     };
-
   } catch (error) {
     handleGooglePlacesError(error);
   }
 };
 
-// Get Individual Google Place Details
+// Get Individual Business Details
 const getGooglePlaceDetails = async (placeId) => {
   const apiKey = getApiKey();
 
-  // Validate Google Place ID
   if (
     !validText(placeId) ||
     placeId.length > 1024 ||
@@ -254,21 +302,25 @@ const getGooglePlaceDetails = async (placeId) => {
     );
   }
 
+  const contactFieldsAllowed =
+    isDemoMode() ||
+    process.env.SEARCH_CONTACT_FIELDS_ENABLED === "true";
+
+  const detailsFields = [
+    ...BASIC_DETAILS_FIELDS,
+    ...(contactFieldsAllowed
+      ? CONTACT_DETAILS_FIELDS
+      : []),
+  ].join(",");
+
   try {
     const cleanPlaceId = placeId.trim();
 
-    console.log(
-      "Fetching Google Place Details:",
-      cleanPlaceId
-    );
-
-    // Google Place Details API URL
     const detailsUrl =
       `${GOOGLE_PLACES_BASE_URL}/${encodeURIComponent(
         cleanPlaceId
       )}`;
 
-    // Send Place Details Request
     const response = await axios.get(
       detailsUrl,
       {
@@ -278,10 +330,8 @@ const getGooglePlaceDetails = async (placeId) => {
 
         headers: {
           Accept: "application/json",
-
           "X-Goog-Api-Key": apiKey,
-
-          "X-Goog-FieldMask": DETAILS_FIELDS,
+          "X-Goog-FieldMask": detailsFields,
         },
 
         timeout: 20000,
@@ -296,22 +346,19 @@ const getGooglePlaceDetails = async (placeId) => {
       );
     }
 
-    // Format Business Details
-    const business = formatBusiness(place);
-
     console.log(
       "Google Place Details Retrieved Successfully"
     );
 
-    return business;
-
+    return formatBusiness(place);
   } catch (error) {
     handleGooglePlacesError(error);
   }
 };
 
-// Export Google Places Services
+// Export Services
 module.exports = {
   searchGooglePlaces,
   getGooglePlaceDetails,
+  isDemoMode,
 };
