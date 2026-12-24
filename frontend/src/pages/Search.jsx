@@ -677,7 +677,7 @@ function Search() {
   const handleAddFreeLead = async (business) => {
     if (savingLeadId || loading || freeBusy) return;
 
-    if (business.source !== "Wikidata") return;
+    if (!["Wikidata", "Web Search"].includes(business.source)) return;
 
     const resultId = String(business._id || "");
 
@@ -697,7 +697,7 @@ function Search() {
       }));
 
       await backendApi.post("/leads", {
-        source: "Wikidata",
+        source: business.source,
         freeSearchResultId: resultId,
       });
 
@@ -969,7 +969,7 @@ function Search() {
                 <select value={freeLimit} disabled={loading || freeBusy} onChange={e => setFreeLimit(Number(e.target.value))} className="mt-2 rounded-lg border p-2">
                   {[1, 3, 5, 10, 20, 30, 50].map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
-                <p className="mt-2 text-sm">Automatically discovers businesses using Wikidata and local records. Website inspection may take several minutes.</p>
+                <p className="mt-2 text-sm">Automatically discovers businesses using web search, Wikidata and local records. Website inspection may take several minutes.</p>
               </div>}
             </div>
             {!freeMode && <>
@@ -1120,7 +1120,7 @@ function Search() {
           />
         </div>}
 
-        {jobs.length > 0 && (
+        {!freeMode && jobs.length > 0 && (
           <div className="mt-6 rounded-xl border border-[#071B49] bg-white p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-bold text-[#071B49]">Search History</h2>
@@ -1134,8 +1134,8 @@ function Search() {
             {availability?.ready === false && <p className="mt-2 text-sm">{availability.reason}</p>}
           </div>
         )}
-        {historyError && <p className="mt-4 text-sm" role="alert">{historyError}</p>}
-        <SearchJobProgress
+        {!freeMode && historyError && <p className="mt-4 text-sm" role="alert">{historyError}</p>}
+        {!freeMode && <SearchJobProgress
           key={job?._id || "no-job"}
           availability={availability}
           job={job}
@@ -1145,7 +1145,7 @@ function Search() {
           onCancel={cancelJob}
           onRetry={retryJob}
           loading={jobLoading}
-        />
+        />}
 
         {/* Google Places Results */}
                 {freeMode && freeSearch.job && (
@@ -1180,9 +1180,9 @@ function Search() {
 
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
               {[
-                ["Businesses Found", freeSearch.job.totalBusinesses],
+                ["Accepted Businesses", freeSearch.job.totalBusinesses],
                 ["Websites Inspected", freeSearch.job.inspectedBusinesses],
-                ["WhatsApp Leads", freeSearch.job.whatsappLeads],
+                ["Businesses with Published WhatsApp", freeSearch.job.whatsappLeads],
                 ["Chatbots Detected", freeSearch.job.chatbotLeads],
               ].map(([label, value]) => (
                 <div
@@ -1251,7 +1251,7 @@ function Search() {
       Automatic Business Search Results
     </h2>
 
-    {loading && (
+    {freeBusy && (
       <div
         role="status"
         className="rounded-xl border border-[#071B49] bg-white p-6"
@@ -1286,7 +1286,7 @@ function Search() {
 
           <div className="rounded-xl border border-[#071B49] bg-white p-5">
             <p className="font-semibold text-[#071B49]">
-              Published WhatsApp Contacts
+              Businesses with Published WhatsApp
             </p>
             <p className="mt-2 text-3xl font-bold text-[#071B49]">
               {leads.filter(
@@ -1309,7 +1309,7 @@ function Search() {
         </div>
 
         {/* Empty Results */}
-        {!freeBusy && leads.length === 0 && (
+        {!freeBusy && !freeSearch.error && leads.length === 0 && (
           <div className="rounded-xl border border-[#071B49] bg-white p-8 text-center">
 
             <h3 className="text-lg font-bold text-[#071B49]">
@@ -1317,7 +1317,7 @@ function Search() {
             </h3>
 
             <p className="mt-2 text-sm">
-              No matching business websites were
+              No business websites passed validation or were
               discovered for your selected filters.
             </p>
 
@@ -1330,6 +1330,7 @@ function Search() {
           {leads.map((place, index) => {
 
             const leadKey = String(
+              place._id ||
               place.id ||
               place.wikidataId ||
               `free-business-${index}`
@@ -1369,6 +1370,18 @@ function Search() {
                   </p>
                 </div>
 
+                <div className="rounded-lg border border-[#071B49] p-3 text-sm text-black">
+                  <p className="font-semibold text-[#071B49]">
+                    {business.locationEvidenceStatus === "city_evidence_found"
+                      ? "City matched in published address"
+                      : business.locationEvidenceStatus === "city_title_match"
+                        ? "City mentioned in website title"
+                        : "City unconfirmed"}
+                  </p>
+                  {business.locationEvidenceText && <p className="mt-1 break-words">{business.locationEvidenceText}</p>}
+                  {business.locationEvidenceStatus !== "city_evidence_found" && <p className="mt-1">Physical address not confirmed. Map search is approximate.</p>}
+                  <p className="mt-1">Published contacts are not independently verified.</p>
+                </div>
                 <BusinessContactMap
                   place={business}
 
@@ -1402,7 +1415,7 @@ function Search() {
                     <p className="font-semibold text-[#071B49]">
                       Already in My Leads
                     </p>
-                  ) : business.source === "Wikidata" && (
+                  ) : ["Wikidata", "Web Search"].includes(business.source) && (
                     <>
                       <button
                         type="button"
@@ -1775,9 +1788,3 @@ function Search() {
 }
 
 export default Search;
-
-
-
-
-
-

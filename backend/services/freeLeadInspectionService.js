@@ -7,15 +7,396 @@ const {
 } = require("./wikidataBusinessDiscoveryService");
 
 const {
+  discoverWebBusinesses,
+} = require("./webSearchDiscoveryService");
+
+const {
   inspectWebsite,
 } = require("./websiteInspectorService");
+
+const {
+  parsePhoneNumberFromString,
+} = require("libphonenumber-js/max");
 
 const config = require("../config/searchConfig");
 
 const MAX_LEADS = 10;
 const CONCURRENCY = 2;
 
-// Validate coordinates
+// ========================================
+// BLOCKED DOMAINS
+// ========================================
+
+const BLOCKED_DOMAINS = [
+  "dubizzle.qa",
+  "dubizzle.com",
+  "olx.com",
+  "olx.com.pk",
+  "arady.qa",
+  "saudidir.com",
+  "saudiayp.com",
+  "goodfirms.co",
+  "gludo.org",
+  "bekarit.com",
+  "cosmopolitantdaily.com",
+  "bayut.sa",
+  "bayut.com",
+  "propertyfinder.sa",
+  "propertyfinder.qa",
+  "propertyfinder.ae",
+  "clutch.co",
+  "yellowpages.com",
+  "yellowpages.com.sa",
+  "yellowpages.ae",
+  "yellowpages.qa",
+  "yellowpages.bh",
+  "tripadvisor.com",
+  "facebook.com",
+  "instagram.com",
+  "linkedin.com",
+  "reddit.com",
+  "quora.com",
+  "medium.com",
+  "youtube.com",
+  "tiktok.com",
+  "wikipedia.org",
+  "wikidata.org",
+  "google.com",
+  "twitter.com",
+  "x.com",
+  "pinterest.com",
+  "booking.com",
+  "yelp.com",
+  "sortlist.com",
+  "glassdoor.com",
+  "indeed.com",
+  "crunchbase.com",
+  "zoominfo.com",
+  "zillow.com",
+  "realtor.com",
+  "justdial.com",
+  "indiamart.com",
+  "alibaba.com",
+  "dnb.com",
+  "kompass.com",
+  "arabianlocal.com",
+  "arabiantalks.com",
+  "bahrainyellow.com",
+  "bahrainbusiness.com",
+  "bahrain-companies.com",
+  "yell.com",
+  "cybo.com",
+  "bizmidlands.co.uk",
+  "foursquare.com",
+  "hotfrog.com",
+  "brownbook.net",
+  "businesslist.com.pk",
+  "bahrainthisweek.com",
+];
+
+const BLOCKED_TITLE_PATTERNS = [
+  /\btop\s+\d+\b/i,
+  /\bbest\s+\d+\b/i,
+  /\blist\s+of\b/i,
+  /\bbusiness\s+directory\b/i,
+  /\b(directory|directories)\b/i,
+  /\byellow\s+pages\b/i,
+  /\bcompany listings?\b/i,
+  /\bcontact number,?\s*email address\b/i,
+  /\b(companies|agencies|businesses)\s+.*\breviews\b/i,
+  /\bproperties\s+for\s+sale\s+in\b/i,
+  /\bapartments\s+for\s+sale\s+in\b/i,
+  /\bpage\s+\d+\b/i,
+  /\bjob\s+vacancies\b/i,
+  /\b(investment|business|property)\s+guide\b/i,
+  /\u0623\u0641\u0636\u0644\s+\d+/u,
+  /\u0623\u0641\u0636\u0644\s+\u0627\u0644\u0634\u0631\u0643\u0627\u062A/u,
+  /\u062F\u0644\u064A\u0644\s+\u0627\u0644\u0634\u0631\u0643\u0627\u062A/u,
+  /\u0623\u0631\u0642\u0627\u0645\s+\u062A\u0648\u0627\u0635\u0644/u,
+];
+
+const BLOCKED_PATH_PATTERN =
+  /(?:^|[\/_-])(blogs?|news|articles?|research|guides?|directories|directory|rankings?|reviews?|classifieds|jobs|careers|properties-for-sale|top-\d+|best-\d+)(?:[\/_-]|$)/i;
+
+// ========================================
+// CITY ALIASES
+// ========================================
+
+const CITY_ALIAS_GROUPS = [
+  ["Al Khawr", "Al Khor", "Al Khour", "الخور"],
+  ["Doha", "Ad Dawhah", "الدوحة"],
+  ["Al Rayyan", "Ar Rayyan", "الريان"],
+  ["Al Wakrah", "Al Wakra", "الوكرة"],
+  ["Lusail", "لوسيل"],
+
+  ["Dammam", "Ad Dammam", "الدمام"],
+  ["Al Khobar", "Khobar", "الخبر"],
+  ["Riyadh", "Ar Riyadh", "الرياض"],
+  ["Jeddah", "Jiddah", "جدة"],
+  ["Makkah", "Mecca", "مكة"],
+  ["Madinah", "Medina", "المدينة"],
+  ["Jazan", "Jizan", "جازان", "جيزان"],
+  ["Abha", "أبها"],
+  ["Taif", "Al Taif", "الطائف"],
+
+  ["Manama", "Al Manamah", "المنامة"],
+  ["Riffa", "East Riffa", "West Riffa", "الرفاع"],
+  ["Muharraq", "Al Muharraq", "المحرق"],
+  ["Isa Town", "مدينة عيسى"],
+  ["Hamad Town", "مدينة حمد"],
+  ["Sitra", "سترة"],
+  ["Budaiya", "البديع"],
+  ["Jidhafs", "جدحفص"],
+
+  ["Dubai", "دبي"],
+  ["Abu Dhabi", "أبو ظبي"],
+  ["Sharjah", "الشارقة"],
+  ["Ajman", "عجمان"],
+  ["Muscat", "مسقط"],
+  ["Kuwait City", "مدينة الكويت"],
+
+  ["Islamabad", "اسلام آباد"],
+  ["Rawalpindi", "راولپنڈی"],
+  ["Lahore", "لاہور"],
+  ["Karachi", "Karachi City", "کراچی"],
+  ["Peshawar", "Peshawer", "پشاور"],
+  ["Mardan", "مردان"],
+  ["Quetta", "کوئٹہ"],
+  ["Faisalabad", "فیصل آباد"],
+  ["Multan", "ملتان"],
+
+  ["Mumbai", "Bombay"],
+  ["Bengaluru", "Bangalore"],
+  ["Delhi", "New Delhi"],
+  ["London"],
+  ["Manchester"],
+  ["Birmingham"],
+  ["New York", "New York City"],
+  ["Los Angeles"],
+  ["Chicago"],
+  ["Toronto"],
+  ["Vancouver"],
+  ["Sydney"],
+  ["Melbourne"],
+  ["Istanbul", "İstanbul"],
+  ["Ankara"],
+  ["Kabul", "کابل"],
+];
+
+// ========================================
+// COUNTRY HELPERS
+// ========================================
+
+const COUNTRY_ALIASES = {
+  uae: "AE",
+  "united arab emirates": "AE",
+  "saudi arabia": "SA",
+  "kingdom of saudi arabia": "SA",
+  "kingdom of bahrain": "BH",
+  "united kingdom": "GB",
+  uk: "GB",
+  usa: "US",
+  "united states": "US",
+  "united states of america": "US",
+  turkey: "TR",
+  türkiye: "TR",
+};
+
+const regionNames = new Intl.DisplayNames(
+  ["en"],
+  { type: "region" }
+);
+
+const COUNTRY_CODES = new Map();
+
+for (let first = 65; first <= 90; first++) {
+  for (let second = 65; second <= 90; second++) {
+    const code = String.fromCharCode(
+      first,
+      second
+    );
+
+    const name = regionNames.of(code);
+
+    if (name && name !== code) {
+      COUNTRY_CODES.set(
+        name.toLowerCase(),
+        code
+      );
+    }
+  }
+}
+
+// ========================================
+// TEXT HELPERS
+// ========================================
+
+const normalizeText = (value) =>
+  String(value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/gu, "")
+    .replace(/[\u0623\u0625\u0622]/gu, "\u0627")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const containsPhrase = (text, phrase) => {
+  const cleanText = normalizeText(text);
+  const cleanPhrase = normalizeText(phrase);
+
+  if (!cleanText || !cleanPhrase) {
+    return false;
+  }
+
+  return ` ${cleanText} `.includes(
+    ` ${cleanPhrase} `
+  );
+};
+
+const getCountryCode = (country) => {
+  const value = String(country || "").trim();
+
+  if (!value) return null;
+
+  if (/^[A-Za-z]{2}$/.test(value)) {
+    return value.toUpperCase();
+  }
+
+  const key = value.toLowerCase();
+
+  return (
+    COUNTRY_ALIASES[key] ||
+    COUNTRY_CODES.get(key) ||
+    null
+  );
+};
+
+const getCityAliases = (city) => {
+  const normalized = normalizeText(city);
+
+  return (
+    CITY_ALIAS_GROUPS.find((group) =>
+      group.some(
+        (alias) =>
+          normalizeText(alias) === normalized
+      )
+    ) || [city]
+  );
+};
+
+const matchesCity = (text, aliases) =>
+  aliases.some(
+    (alias) => containsPhrase(text, alias)
+  );
+
+// ========================================
+// URL HELPERS
+// ========================================
+
+const getHostname = (website) => {
+  try {
+    const url = new URL(website);
+
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.port
+    ) {
+      return null;
+    }
+
+    return url.hostname
+      .toLowerCase()
+      .replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+};
+
+const isBlockedWebsite = (website) => {
+  const domain = getHostname(website);
+
+  if (!domain) return true;
+
+  return BLOCKED_DOMAINS.some(
+    (item) =>
+      domain === item ||
+      domain.endsWith("." + item)
+  );
+};
+
+const isArticlePage = (website) => {
+  try {
+    const url = new URL(website);
+
+    const path = decodeURIComponent(
+      url.pathname
+    );
+
+    return (
+      BLOCKED_PATH_PATTERN.test(path) ||
+      /(?:^|\/)(?:company|companies|business|businesses|listing|listings|profile|profiles)\/\d+(?:\/|$)/i.test(
+        path
+      ) ||
+      /^\/\d+\/[^/]+/i.test(path)
+    );
+  } catch {
+    return true;
+  }
+};
+
+const sameWebsite = (first, second) => {
+  const firstHost = getHostname(first);
+  const secondHost = getHostname(second);
+
+  return Boolean(
+    firstHost &&
+    secondHost &&
+    firstHost === secondHost
+  );
+};
+
+const getEvidenceUrl = (source) => {
+  if (typeof source === "string") {
+    return getHostname(source)
+      ? source
+      : null;
+  }
+
+  if (!source || typeof source !== "object") {
+    return null;
+  }
+
+  for (const value of [
+    source.pageUrl,
+    source.url,
+    source.sourceUrl,
+    source.evidenceUrl,
+  ]) {
+    if (
+      typeof value === "string" &&
+      getHostname(value)
+    ) {
+      return value;
+    }
+  }
+
+  return null;
+};
+
+const isAllowedEvidenceUrl = (
+  evidenceUrl,
+  website
+) =>
+  Boolean(
+    evidenceUrl &&
+    sameWebsite(evidenceUrl, website) &&
+    !isBlockedWebsite(evidenceUrl) &&
+    !isArticlePage(evidenceUrl)
+  );
+
 const validCoordinate = (value, min, max) => {
   if (
     value === null ||
@@ -35,30 +416,707 @@ const validCoordinate = (value, min, max) => {
   );
 };
 
-// Normalize website hostname
-const getHostname = (website) => {
+// ========================================
+// BUSINESS NAME FORMATTING
+// ========================================
+
+const cleanBusinessName = (value) => {
+  let name = String(value || "")
+    .normalize("NFKC")
+    .replace(/^Home\s*[-–—|:]\s*/i, "")
+    .replace(/\s*[-–—|:]\s*Home$/i, "")
+    .replace(
+      /\s*[-–—|:]\s*Official Website$/i,
+      ""
+    )
+    .replace(
+      /^(contact us|contact|about us|about)\s*[-–—|:]\s*/i,
+      ""
+    )
+    .replace(
+      /\s*[-–—|:]\s*(contact us|contact|about us|about)$/i,
+      ""
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const parts = name
+    .split(/\s+\|\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const promotionalPattern =
+    /^(best|top|leading|luxury properties|welcome to|official website)\b/i;
+
+  if (parts.length === 2) {
+    if (
+      promotionalPattern.test(parts[0]) &&
+      !promotionalPattern.test(parts[1])
+    ) {
+      name = parts[1];
+    } else if (
+      promotionalPattern.test(parts[1]) &&
+      !promotionalPattern.test(parts[0])
+    ) {
+      name = parts[0];
+    }
+  }
+
+  name = name.replace(
+    /\s*[-–—|]\s*contact number,?\s*email address.*$/i,
+    ""
+  );
+
+  return name.trim().slice(0, 500);
+};
+
+const getBusinessNameKey = (business) => {
+  const name = normalizeText(
+    cleanBusinessName(business?.name)
+  )
+    .replace(
+      /\b(limited|ltd|llc|wll|inc|corporation|corp|pvt)\b/g,
+      ""
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!name || name.length < 5) {
+    return null;
+  }
+
+  return [
+    normalizeText(business.country),
+    normalizeText(business.city),
+    name,
+  ].join("|");
+};
+
+// ========================================
+// DISCOVERY VALIDATION
+// ========================================
+
+const validateCandidate = (business) => {
+  if (!business?.name || !business?.website) {
+    return {
+      valid: false,
+      reason: "Business name or website unavailable.",
+    };
+  }
+
+  if (!getHostname(business.website)) {
+    return {
+      valid: false,
+      reason: "Invalid business website.",
+    };
+  }
+
+  if (isBlockedWebsite(business.website)) {
+    return {
+      valid: false,
+      reason: "Directory or listing portal rejected.",
+    };
+  }
+
+  if (isArticlePage(business.website)) {
+    return {
+      valid: false,
+      reason: "Article or listing page rejected.",
+    };
+  }
+
+  const titles = [
+    business.name,
+    business.discoveryTitle,
+  ].filter(Boolean);
+
+  if (
+    titles.some((title) =>
+      BLOCKED_TITLE_PATTERNS.some(
+        (pattern) => pattern.test(title)
+      )
+    )
+  ) {
+    return {
+      valid: false,
+      reason: "Directory or article title rejected.",
+    };
+  }
+
+  return { valid: true };
+};
+
+// ========================================
+// ADDRESS RECORDS
+// ========================================
+
+const getAddressText = (item) => {
+  if (typeof item === "string") {
+    return item.trim();
+  }
+
+  if (!item || typeof item !== "object") {
+    return "";
+  }
+
+  const directAddress =
+    typeof item.address === "string"
+      ? item.address
+      : typeof item.value === "string"
+        ? item.value
+        : "";
+
+  const parts = [
+    directAddress,
+    item.streetAddress,
+    item.addressLocality,
+    item.addressRegion,
+    item.addressCountry,
+  ].filter(
+    (value) =>
+      typeof value === "string" &&
+      value.trim()
+  );
+
+  return [...new Set(parts)]
+    .join(", ")
+    .trim();
+};
+
+const getPublishedAddressRecords = (
+  inspection = {}
+) => {
+  const records = [];
+
+  if (Array.isArray(inspection.businessAddresses)) {
+    for (const item of inspection.businessAddresses) {
+      const text = getAddressText(item);
+
+      if (!text) continue;
+
+      records.push({
+        text,
+
+        locality:
+          typeof item?.addressLocality === "string"
+            ? item.addressLocality
+            : null,
+
+        country:
+          typeof item?.addressCountry === "string"
+            ? item.addressCountry
+            : null,
+
+        sourceUrl:
+          getEvidenceUrl(item) ||
+          getEvidenceUrl(inspection.addressSource) ||
+          inspection.url ||
+          null,
+
+        original: item,
+      });
+    }
+  }
+
+  if (
+    typeof inspection.address === "string" &&
+    inspection.address.trim()
+  ) {
+    const text = inspection.address.trim();
+
+    if (
+      !records.some(
+        (record) =>
+          normalizeText(record.text) ===
+          normalizeText(text)
+      )
+    ) {
+      records.push({
+        text,
+        locality: null,
+        country: null,
+
+        sourceUrl:
+          getEvidenceUrl(inspection.addressSource) ||
+          inspection.url ||
+          null,
+
+        original: text,
+      });
+    }
+  }
+
+  return records;
+};
+
+// ========================================
+// POSTAL ADDRESS VALIDATION
+// ========================================
+
+const removePostalReferences = (address) =>
+  String(address || "")
+    .replace(
+      /\b(?:p\.?\s*o\.?\s*box|post office box|postal box)\s*[:#-]?\s*\d+[^,;]*/gi,
+      ""
+    )
+    .replace(
+      /صندوق\s+بريد\s*[:#-]?\s*\d+[^,;]*/gu,
+      ""
+    )
+    .trim();
+
+const isPostalOnlyAddress = (address) => {
+  const text = String(address || "");
+
+  const hasPostalBox =
+    /\b(?:p\.?\s*o\.?\s*box|post office box|postal box)\b/i.test(
+      text
+    ) ||
+    /صندوق\s+بريد/u.test(text);
+
+  const hasPhysicalMarker =
+    /\b(?:building|bldg|street|road|avenue|office|flat|floor|suite|block|tower|plot|unit)\b/i.test(
+      text
+    ) ||
+    /شارع|مبنى|طابق|مكتب/u.test(text);
+
+  return hasPostalBox && !hasPhysicalMarker;
+};
+
+// ========================================
+// LOCATION VALIDATION
+// ========================================
+
+const validateLocation = (
+  business,
+  inspection = {}
+) => {
+  const aliases = getCityAliases(business.city);
+
+  const expectedCountry = getCountryCode(
+    business.country
+  );
+
+  const records = getPublishedAddressRecords(
+    inspection
+  );
+
+  const otherCities = CITY_ALIAS_GROUPS.filter(
+    (group) =>
+      !group.some((alias) =>
+        aliases.some(
+          (selected) =>
+            normalizeText(alias) ===
+            normalizeText(selected)
+        )
+      )
+  );
+
+  const matchingRecords = [];
+  const conflictingRecords = [];
+  const postalRecords = [];
+
+  for (const record of records) {
+    const actualCountry = getCountryCode(
+      record.country
+    );
+
+    const physicalText =
+      removePostalReferences(record.text);
+
+    const structuredCountryMismatch =
+      expectedCountry &&
+      actualCountry &&
+      expectedCountry !== actualCountry;
+
+    const structuredCityMismatch =
+      record.locality &&
+      !matchesCity(record.locality, aliases);
+
+    const knownOtherCity = otherCities.some(
+      (group) =>
+        matchesCity(physicalText, group)
+    );
+
+    const cityMatch =
+      matchesCity(physicalText, aliases) ||
+      Boolean(
+        record.locality &&
+        matchesCity(record.locality, aliases)
+      );
+
+    if (
+      structuredCountryMismatch ||
+      structuredCityMismatch ||
+      knownOtherCity
+    ) {
+      conflictingRecords.push(record);
+      continue;
+    }
+
+    if (isPostalOnlyAddress(record.text)) {
+      postalRecords.push(record);
+      continue;
+    }
+
+    if (cityMatch) {
+      matchingRecords.push(record);
+    }
+  }
+
+  // Accept a matching branch only when its own
+  // address does not contain conflicting evidence.
+  if (matchingRecords.length > 0) {
+    const selected = matchingRecords[0];
+
+    return {
+      status: "city_evidence_found",
+
+      address: selected.text,
+
+      evidenceType: "published_address",
+      evidenceText: selected.text,
+
+      evidenceUrl:
+        selected.sourceUrl ||
+        inspection.url ||
+        business.website,
+
+      matchingRecords,
+      conflictingRecords,
+
+      reason: null,
+    };
+  }
+
+  if (conflictingRecords.length > 0) {
+    const selected = conflictingRecords[0];
+
+    return {
+      status: "city_mismatch",
+
+      address: null,
+
+      evidenceType: "conflicting_address",
+      evidenceText: selected.text,
+
+      evidenceUrl:
+        selected.sourceUrl ||
+        inspection.url ||
+        business.website,
+
+      matchingRecords: [],
+      conflictingRecords,
+
+      reason:
+        "Published address contains a conflicting city or country.",
+    };
+  }
+
+  const inspectedTitle = String(
+    inspection.title || ""
+  ).trim();
+
+  if (
+    inspectedTitle &&
+    matchesCity(inspectedTitle, aliases)
+  ) {
+    return {
+      status: "city_title_match",
+
+      address: null,
+
+      evidenceType: "website_title",
+
+      evidenceText: inspectedTitle.slice(
+        0,
+        500
+      ),
+
+      evidenceUrl:
+        inspection.url || business.website,
+
+      matchingRecords: [],
+      conflictingRecords: [],
+
+      reason:
+        "City mentioned in website title. Physical address is not confirmed.",
+    };
+  }
+
+  if (postalRecords.length > 0) {
+    return {
+      status: "city_unconfirmed",
+
+      address: null,
+
+      evidenceType: "postal_address",
+
+      evidenceText:
+        postalRecords[0].text,
+
+      evidenceUrl:
+        postalRecords[0].sourceUrl ||
+        inspection.url ||
+        business.website,
+
+      matchingRecords: [],
+      conflictingRecords: [],
+
+      reason:
+        "Postal address does not confirm the physical business location.",
+    };
+  }
+
+  const searchEvidence = [
+    business.discoveryTitle,
+    business.description,
+    business.name,
+  ].find(
+    (value) =>
+      value &&
+      matchesCity(value, aliases)
+  );
+
+  return {
+    status: "city_unconfirmed",
+
+    address: null,
+
+    evidenceType: searchEvidence
+      ? "search_result"
+      : "none",
+
+    evidenceText: searchEvidence
+      ? String(searchEvidence).slice(0, 500)
+      : null,
+
+    evidenceUrl: searchEvidence
+      ? business.sourceUrl || business.website
+      : null,
+
+    matchingRecords: [],
+    conflictingRecords: [],
+
+    reason:
+      "Physical business location could not be confirmed.",
+  };
+};
+
+// ========================================
+// PHONE NUMBER VALIDATION
+// ========================================
+
+const normalizeBusinessPhone = (
+  value,
+  country
+) => {
   try {
-    return new URL(website)
-      .hostname
-      .toLowerCase()
-      .replace(/^www\./, "");
+    const raw = String(value || "")
+      .trim()
+      .replace(/^00/, "+");
+
+    if (!raw) return null;
+
+    const countryCode = getCountryCode(
+      country
+    );
+
+    const phone = parsePhoneNumberFromString(
+      raw,
+      countryCode || undefined
+    );
+
+    if (!phone || !phone.isValid()) {
+      return null;
+    }
+
+    // Reject a conflicting known country code.
+    if (
+      countryCode &&
+      phone.country &&
+      phone.country !== countryCode
+    ) {
+      return null;
+    }
+
+    return phone.number;
   } catch {
     return null;
   }
 };
 
-// Default business result
+const getPublishedPhones = (
+  business,
+  inspection,
+  website
+) => {
+  const phones = new Map();
+
+  const addPhone = (
+    value,
+    source,
+    original = {}
+  ) => {
+    const number = normalizeBusinessPhone(
+      value,
+      business.country
+    );
+
+    const evidenceUrl = getEvidenceUrl(source);
+
+    if (
+      !number ||
+      !isAllowedEvidenceUrl(
+        evidenceUrl,
+        website
+      )
+    ) {
+      return;
+    }
+
+    if (!phones.has(number)) {
+      phones.set(number, {
+        ...original,
+        number,
+        phone: number,
+        value: number,
+        pageUrl: evidenceUrl,
+        verified: false,
+      });
+    }
+  };
+
+  if (Array.isArray(inspection.businessPhones)) {
+    for (const item of inspection.businessPhones) {
+      if (typeof item === "string") {
+        addPhone(
+          item,
+          inspection.phoneSource
+        );
+
+        continue;
+      }
+
+      if (!item || typeof item !== "object") {
+        continue;
+      }
+
+      addPhone(
+        item.number ||
+          item.phone ||
+          item.value,
+
+        getEvidenceUrl(item) ||
+          inspection.phoneSource,
+
+        item
+      );
+    }
+  }
+
+  if (inspection.phone) {
+    addPhone(
+      inspection.phone,
+      inspection.phoneSource
+    );
+  }
+
+  return [...phones.values()];
+};
+
+// ========================================
+// WHATSAPP EVIDENCE VALIDATION
+// ========================================
+
+const getPublishedWhatsAppContacts = (
+  business,
+  inspection,
+  website
+) => {
+  const contacts = new Map();
+
+  const addContact = (item) => {
+    if (!item || typeof item !== "object") {
+      return;
+    }
+
+    const number = normalizeBusinessPhone(
+      item.number,
+      business.country
+    );
+
+    const pageUrl = getEvidenceUrl(item);
+
+    if (
+      !number ||
+      !isAllowedEvidenceUrl(
+        pageUrl,
+        website
+      )
+    ) {
+      return;
+    }
+
+    if (contacts.has(number)) {
+      return;
+    }
+
+    contacts.set(number, {
+      ...item,
+
+      number,
+
+      link:
+        `https://wa.me/${number.replace(/\D/g, "")}`,
+
+      pageUrl,
+
+      verified: false,
+    });
+  };
+
+  if (Array.isArray(inspection.whatsappContacts)) {
+    for (const item of inspection.whatsappContacts) {
+      addContact(item);
+    }
+  }
+
+  // Preserve primary WhatsApp only if it has
+  // a valid published source page.
+  if (inspection.whatsappNumber) {
+    addContact({
+      number: inspection.whatsappNumber,
+
+      pageUrl:
+        inspection.whatsappEvidenceUrl ||
+        getEvidenceUrl(
+          inspection.whatsappSource
+        ),
+
+      source:
+        inspection.whatsappSource || null,
+    });
+  }
+
+  return [...contacts.values()];
+};
+
+// ========================================
+// DEFAULT BUSINESS RESULT
+// ========================================
+
 const defaultResult = (
   business,
-  status = "Not inspected"
+  status = "Pending"
 ) => ({
   ...business,
 
-  phone: business.phone || "",
-  address: business.address || "",
+  phone: "",
+  address: "",
 
-  latitude: business.latitude ?? null,
-  longitude: business.longitude ?? null,
+  latitude: null,
+  longitude: null,
 
   businessPhones: [],
   businessAddresses: [],
@@ -68,7 +1126,17 @@ const defaultResult = (
   addressSource: null,
   locationSource: null,
 
+  identityVerified: false,
+  locationVerified: false,
   contactVerified: false,
+
+  businessValidationStatus: "unconfirmed",
+  businessValidationReason: null,
+
+  locationEvidenceStatus: "city_unconfirmed",
+  locationEvidenceType: "none",
+  locationEvidenceText: null,
+  locationEvidenceUrl: null,
 
   whatsappFound: null,
   whatsappNumber: null,
@@ -96,7 +1164,23 @@ const defaultResult = (
   inspectedAt: null,
 });
 
-// Inspect individual business
+const rejectedResult = (
+  business,
+  reason
+) => ({
+  ...defaultResult(business, "Skipped"),
+
+  businessValidationStatus: "rejected",
+  businessValidationReason: reason,
+
+  inspectionError: reason,
+  inspectedAt: new Date().toISOString(),
+});
+
+// ========================================
+// INSPECT INDIVIDUAL BUSINESS
+// ========================================
+
 const inspectBusiness = async (business) => {
   try {
     if (
@@ -104,16 +1188,20 @@ const inspectBusiness = async (business) => {
     ) {
       return {
         ...defaultResult(business, "Skipped"),
+
         inspectionError:
           "Website inspection is disabled.",
       };
     }
 
-    if (!business.website) {
-      return {
-        ...defaultResult(business, "Skipped"),
-        inspectionError: "Website unavailable.",
-      };
+    const candidateValidation =
+      validateCandidate(business);
+
+    if (!candidateValidation.valid) {
+      return rejectedResult(
+        business,
+        candidateValidation.reason
+      );
     }
 
     console.log(
@@ -125,7 +1213,10 @@ const inspectBusiness = async (business) => {
       business.website
     );
 
-    if (!inspection || inspection.success === false) {
+    if (
+      !inspection ||
+      inspection.success === false
+    ) {
       return {
         ...defaultResult(business, "Failed"),
 
@@ -136,7 +1227,138 @@ const inspectBusiness = async (business) => {
       };
     }
 
-    const hasInspectionCoordinates =
+    const finalWebsite =
+      inspection.url || business.website;
+
+    // Revalidate the final website after redirects.
+    const finalValidation = validateCandidate({
+      ...business,
+
+      website: finalWebsite,
+
+      name:
+        inspection.title || business.name,
+    });
+
+    if (!finalValidation.valid) {
+      return rejectedResult(
+        business,
+        finalValidation.reason
+      );
+    }
+
+    const locationValidation = validateLocation(
+      business,
+      inspection
+    );
+
+    if (
+      locationValidation.status ===
+      "city_mismatch"
+    ) {
+      return {
+        ...rejectedResult(
+          business,
+          locationValidation.reason
+        ),
+
+        locationEvidenceStatus:
+          "city_mismatch",
+
+        locationEvidenceType:
+          locationValidation.evidenceType,
+
+        locationEvidenceText:
+          locationValidation.evidenceText,
+
+        locationEvidenceUrl:
+          locationValidation.evidenceUrl,
+      };
+    }
+
+    const addressEvidenceFound =
+      locationValidation.status ===
+      "city_evidence_found";
+
+    const titleEvidenceFound =
+      locationValidation.status ===
+      "city_title_match";
+
+    // Web results must have website-level
+    // location evidence.
+    if (
+      business.source === "Web Search" &&
+      !addressEvidenceFound &&
+      !titleEvidenceFound
+    ) {
+      return {
+        ...rejectedResult(
+          business,
+          locationValidation.reason
+        ),
+
+        locationEvidenceStatus:
+          locationValidation.status,
+
+        locationEvidenceType:
+          locationValidation.evidenceType,
+
+        locationEvidenceText:
+          locationValidation.evidenceText,
+
+        locationEvidenceUrl:
+          locationValidation.evidenceUrl,
+      };
+    }
+
+    const businessPhones = getPublishedPhones(
+      business,
+      inspection,
+      finalWebsite
+    );
+
+    const primaryPhone =
+      businessPhones[0] || null;
+
+    const whatsappContacts =
+      getPublishedWhatsAppContacts(
+        business,
+        inspection,
+        finalWebsite
+      );
+
+    const primaryWhatsApp =
+      whatsappContacts[0] || null;
+
+    const whatsappNumber =
+      primaryWhatsApp?.number || null;
+
+    const businessAddresses =
+      locationValidation.matchingRecords.map(
+        (record) => ({
+          ...(typeof record.original === "object"
+            ? record.original
+            : {}),
+
+          address: record.text,
+          value: record.text,
+          pageUrl: record.sourceUrl,
+
+          verified: false,
+        })
+      );
+
+    // Avoid attaching coordinates to an
+    // unconfirmed or ambiguous branch.
+    const allowCoordinates =
+      addressEvidenceFound &&
+      locationValidation.matchingRecords.length === 1 &&
+      locationValidation.conflictingRecords.length === 0 &&
+      Array.isArray(inspection.businessLocations) &&
+      inspection.businessLocations.length === 1;
+
+    const hasCoordinates =
+      allowCoordinates &&
       validCoordinate(
         inspection.latitude,
         -90,
@@ -148,133 +1370,166 @@ const inspectBusiness = async (business) => {
         180
       );
 
-    const hasBusinessCoordinates =
-      validCoordinate(
-        business.latitude,
-        -90,
-        90
-      ) &&
-      validCoordinate(
-        business.longitude,
-        -180,
-        180
-      );
-
-    const latitude = hasInspectionCoordinates
+    const latitude = hasCoordinates
       ? Number(inspection.latitude)
-      : hasBusinessCoordinates
-        ? Number(business.latitude)
-        : null;
+      : null;
 
-    const longitude = hasInspectionCoordinates
+    const longitude = hasCoordinates
       ? Number(inspection.longitude)
-      : hasBusinessCoordinates
-        ? Number(business.longitude)
-        : null;
+      : null;
 
-    const whatsappContacts = Array.isArray(
-      inspection.whatsappContacts
-    )
-      ? inspection.whatsappContacts
-      : [];
-
-    const primaryWhatsApp =
-      whatsappContacts[0] || null;
-
-    const whatsappNumber =
+    const originalWhatsAppDetected = Boolean(
       inspection.whatsappNumber ||
-      primaryWhatsApp?.number ||
-      null;
+      inspection.whatsappFound === true ||
+      (
+        Array.isArray(
+          inspection.whatsappContacts
+        ) &&
+        inspection.whatsappContacts.length > 0
+      )
+    );
+
+    const whatsappFound = whatsappNumber
+      ? true
+      : originalWhatsAppDetected
+        ? null
+        : inspection.inspectionComplete === true
+          ? false
+          : null;
+
+    // Recalculate the score using retained evidence.
+    // Website = 20, published WhatsApp = 40.
+    const canScore =
+      addressEvidenceFound ||
+      business.source !== "Web Search";
+
+    const leadScore = canScore
+      ? 20 + (whatsappNumber ? 40 : 0)
+      : null;
+
+    const leadCategory =
+      leadScore === null
+        ? null
+        : leadScore >= 60
+          ? "Warm"
+          : "Cold";
+
+    const primaryMatchesOriginal =
+      Boolean(
+        whatsappNumber &&
+        normalizeBusinessPhone(
+          inspection.whatsappNumber,
+          business.country
+        ) === whatsappNumber
+      );
 
     const result = {
       ...defaultResult(business),
 
-      website:
-        inspection.url ||
-        business.website,
+      name: cleanBusinessName(
+        business.name
+      ),
 
-      phone:
-        inspection.phone ||
-        business.phone ||
-        "",
+      website: finalWebsite,
+
+      phone: primaryPhone?.number || "",
 
       address:
-        inspection.address ||
-        business.address ||
-        "",
+        locationValidation.address || "",
 
       latitude,
       longitude,
 
-      businessPhones:
-        inspection.businessPhones || [],
+      businessPhones,
+      businessAddresses,
 
-      businessAddresses:
-        inspection.businessAddresses || [],
-
-      businessLocations:
-        inspection.businessLocations || [],
+      businessLocations: hasCoordinates
+        ? inspection.businessLocations
+        : [],
 
       phoneSource:
-        inspection.phoneSource || null,
+        primaryPhone?.pageUrl || null,
 
       addressSource:
-        inspection.addressSource || null,
-
-      locationSource:
-        hasInspectionCoordinates
-          ? inspection.locationSource || null
+        addressEvidenceFound
+          ? locationValidation.evidenceUrl
           : null,
 
+      locationSource: hasCoordinates
+        ? inspection.locationSource || null
+        : null,
+
+      identityVerified: false,
+      locationVerified: false,
       contactVerified: false,
 
-      whatsappFound:
-        whatsappNumber
-          ? true
-          : inspection.inspectionComplete === true
-            ? false
-            : null,
+      businessValidationStatus:
+        addressEvidenceFound
+          ? "city_evidence_found"
+          : titleEvidenceFound
+            ? "city_title_match"
+            : "unconfirmed",
 
+      businessValidationReason:
+        locationValidation.reason,
+
+      locationEvidenceStatus:
+        locationValidation.status,
+
+      locationEvidenceType:
+        locationValidation.evidenceType,
+
+      locationEvidenceText:
+        locationValidation.evidenceText,
+
+      locationEvidenceUrl:
+        locationValidation.evidenceUrl,
+
+      // WhatsApp evidence
+      whatsappFound,
       whatsappNumber,
 
       whatsappLink:
-        inspection.whatsappLink ||
-        primaryWhatsApp?.link ||
-        null,
+        primaryWhatsApp?.link || null,
 
       whatsappSource:
-        inspection.whatsappSource ||
-        primaryWhatsApp?.source ||
-        null,
+        primaryWhatsApp?.source || null,
 
       whatsappEvidenceUrl:
-        inspection.whatsappEvidenceUrl ||
-        primaryWhatsApp?.pageUrl ||
-        null,
+        primaryWhatsApp?.pageUrl || null,
 
       whatsappContacts,
 
       whatsappVerified: false,
 
       whatsappType:
-        inspection.whatsappType || "unknown",
+        primaryMatchesOriginal
+          ? inspection.whatsappType || "unknown"
+          : "unknown",
 
       whatsappTypeVerified: false,
 
       whatsappOperationClaim:
-        inspection.whatsappOperationClaim ||
-        "unknown",
+        primaryMatchesOriginal
+          ? inspection.whatsappOperationClaim ||
+            "unknown"
+          : "unknown",
 
       whatsappClaimExcerpt:
-        inspection.whatsappClaimExcerpt || null,
+        primaryMatchesOriginal
+          ? inspection.whatsappClaimExcerpt || null
+          : null,
 
+      // Chatbot evidence
       chatbotFound:
         inspection.chatbotFound === true
           ? true
           : null,
 
       chatbotName:
-        inspection.chatbotName || null,
+        inspection.chatbotFound === true
+          ? inspection.chatbotName || null
+          : null,
 
       chatWidgetStatus:
         inspection.chatWidgetStatus ||
@@ -283,11 +1538,8 @@ const inspectBusiness = async (business) => {
       chatWidgets:
         inspection.chatWidgets || [],
 
-      leadScore:
-        inspection.leadScore ?? null,
-
-      leadCategory:
-        inspection.leadCategory || null,
+      leadScore,
+      leadCategory,
 
       inspectionStatus:
         inspection.inspectionComplete === true
@@ -306,31 +1558,51 @@ const inspectBusiness = async (business) => {
       "[Free Lead Inspection] Completed:",
       {
         name: result.name,
-        phoneFound: Boolean(result.phone),
-        addressFound: Boolean(result.address),
-        whatsappFound: result.whatsappFound,
-        chatbotFound: result.chatbotFound,
-        status: result.inspectionStatus,
+
+        location:
+          result.locationEvidenceStatus,
+
+        evidenceType:
+          result.locationEvidenceType,
+
+        phoneFound:
+          Boolean(result.phone),
+
+        addressFound:
+          Boolean(result.address),
+
+        whatsappFound:
+          result.whatsappFound,
+
+        chatbotFound:
+          result.chatbotFound,
+
+        status:
+          result.inspectionStatus,
       }
     );
 
     return result;
-
   } catch (error) {
     console.error(
       "[Free Lead Inspection Error]",
-      business.name,
+      business?.name,
       error.message
     );
 
     return {
       ...defaultResult(business, "Failed"),
-      inspectionError: error.message,
+
+      inspectionError:
+        error.message,
     };
   }
 };
 
-// Extract businesses from discovery response
+// ========================================
+// EXTRACT DISCOVERED BUSINESSES
+// ========================================
+
 const extractBusinesses = (result) => {
   if (Array.isArray(result)) {
     return result;
@@ -354,31 +1626,68 @@ const extractBusinesses = (result) => {
   return [];
 };
 
-// Remove duplicate business websites
-const deduplicateBusinesses = (businesses) => {
-  const seen = new Set();
+// ========================================
+// REMOVE INVALID AND DUPLICATE BUSINESSES
+// ========================================
+
+const deduplicateBusinesses = (
+  businesses = []
+) => {
+  const seenDomains = new Set();
+  const seenNames = new Set();
+  const seenWikidataIds = new Set();
 
   return businesses.filter((business) => {
-    if (!business || !business.name) {
+    if (
+      !business ||
+      !business.name ||
+      !validateCandidate(business).valid
+    ) {
       return false;
     }
 
-    const key =
-      getHostname(business.website) ||
-      business.wikidataId ||
-      String(business.id || business.name);
+    const domain = getHostname(
+      business.website
+    );
 
-    if (seen.has(key)) {
+    const nameKey = getBusinessNameKey(
+      business
+    );
+
+    const wikidataId =
+      business.wikidataId || null;
+
+    if (
+      (domain && seenDomains.has(domain)) ||
+      (nameKey && seenNames.has(nameKey)) ||
+      (
+        wikidataId &&
+        seenWikidataIds.has(wikidataId)
+      )
+    ) {
       return false;
     }
 
-    seen.add(key);
+    if (domain) {
+      seenDomains.add(domain);
+    }
+
+    if (nameKey) {
+      seenNames.add(nameKey);
+    }
+
+    if (wikidataId) {
+      seenWikidataIds.add(wikidataId);
+    }
 
     return true;
   });
 };
 
-// Automatic business discovery and inspection
+// ========================================
+// AUTOMATIC DISCOVERY AND INSPECTION
+// ========================================
+
 const searchAndInspectFreeLeads = async ({
   country,
   city,
@@ -408,72 +1717,59 @@ const searchAndInspectFreeLeads = async ({
     limit: safeLimit,
   };
 
-  console.log(
-    "[Free Lead Search] Started:",
-    {
-      country,
-      city,
-      niche,
-      limit: safeLimit,
-    }
+  console.log("[Free Lead Search] Started:", {
+    country,
+    city,
+    niche,
+    limit: safeLimit,
+  });
+
+  const responses = await Promise.allSettled([
+    searchFreeBusinesses(filters),
+    discoverWikidataBusinesses(filters),
+    discoverWebBusinesses(filters),
+  ]);
+
+  const results = responses.map(
+    (response) =>
+      response.status === "fulfilled"
+        ? extractBusinesses(response.value)
+        : []
   );
 
-  // Search independent sources
-  const [localResponse, onlineResponse] =
-    await Promise.allSettled([
-      searchFreeBusinesses(filters),
-      discoverWikidataBusinesses(filters),
-    ]);
+  const localBusinesses = results[0];
+  const onlineBusinesses = results[1];
+  const webBusinesses = results[2];
 
-  const localBusinesses =
-    localResponse.status === "fulfilled"
-      ? extractBusinesses(localResponse.value)
-      : [];
-
-  const onlineBusinesses =
-    onlineResponse.status === "fulfilled"
-      ? extractBusinesses(onlineResponse.value)
-      : [];
-
-  const onlineFailed =
-    onlineResponse.status === "rejected" ||
-    onlineResponse.value?.success === false;
-
-  const localFailed =
-    localResponse.status === "rejected" ||
-    localResponse.value?.success === false;
-
-  console.log(
-    "[Free Lead Discovery]",
-    {
-      localBusinesses: localBusinesses.length,
-      onlineBusinesses: onlineBusinesses.length,
-      localFailed,
-      onlineFailed,
-    }
+  const discoveryFailed = responses.some(
+    (response) =>
+      response.status === "rejected" ||
+      response.value?.success === false
   );
 
   const businesses = deduplicateBusinesses([
     ...localBusinesses,
+    ...webBusinesses,
     ...onlineBusinesses,
   ]).slice(0, safeLimit);
 
   if (
     businesses.length === 0 &&
-    (onlineFailed || localFailed)
+    discoveryFailed
   ) {
     return {
       success: false,
+
       message:
         "Business discovery is temporarily unavailable.",
+
       total: 0,
       leads: [],
     };
   }
 
-  const leads = [];
+  const inspected = [];
 
-  // Inspect websites in small concurrent batches
   for (
     let index = 0;
     index < businesses.length;
@@ -484,12 +1780,42 @@ const searchAndInspectFreeLeads = async ({
       index + CONCURRENCY
     );
 
-    const inspectedBatch = await Promise.all(
-      batch.map(inspectBusiness)
-    );
+    const inspectedBatch =
+      await Promise.all(
+        batch.map(inspectBusiness)
+      );
 
-    leads.push(...inspectedBatch);
+    inspected.push(...inspectedBatch);
   }
+
+  const leads = deduplicateBusinesses(
+    inspected.filter(
+      (lead) =>
+        lead.businessValidationStatus !==
+          "rejected" &&
+        ["Completed", "Partial"].includes(
+          lead.inspectionStatus
+        )
+    )
+  );
+
+  const qualifiedLeads = leads.filter(
+    (lead) =>
+      lead.locationEvidenceStatus ===
+      "city_evidence_found"
+  );
+
+  const titleMatchedLeads = leads.filter(
+    (lead) =>
+      lead.locationEvidenceStatus ===
+      "city_title_match"
+  );
+
+  const unconfirmedLeads = leads.filter(
+    (lead) =>
+      lead.locationEvidenceStatus ===
+      "city_unconfirmed"
+  );
 
   const response = {
     success: true,
@@ -506,73 +1832,147 @@ const searchAndInspectFreeLeads = async ({
     onlineBusinesses:
       onlineBusinesses.length,
 
-    phoneLeads: leads.filter(
-      (lead) => Boolean(lead.phone)
-    ).length,
+    webBusinesses:
+      webBusinesses.length,
 
-    addressLeads: leads.filter(
-      (lead) => Boolean(lead.address)
-    ).length,
+    inspectedBusinesses:
+      inspected.length,
 
-    locationLeads: leads.filter(
-      (lead) =>
-        lead.latitude !== null &&
-        lead.longitude !== null
-    ).length,
+    qualifiedBusinesses:
+      qualifiedLeads.length,
 
-    whatsappLeads: leads.filter(
-      (lead) => lead.whatsappFound === true
-    ).length,
+    titleMatchedBusinesses:
+      titleMatchedLeads.length,
 
-    chatbotLeads: leads.filter(
-      (lead) => lead.chatbotFound === true
-    ).length,
+    unconfirmedBusinesses:
+      unconfirmedLeads.length,
 
-    completed: leads.filter(
-      (lead) =>
-        lead.inspectionStatus === "Completed"
-    ).length,
+    rejectedBusinesses:
+      inspected.filter(
+        (lead) =>
+          lead.businessValidationStatus ===
+          "rejected"
+      ).length,
 
-    partial: leads.filter(
-      (lead) =>
-        lead.inspectionStatus === "Partial"
-    ).length,
+    phoneLeads:
+      qualifiedLeads.filter(
+        (lead) => Boolean(lead.phone)
+      ).length,
 
-    failed: leads.filter(
-      (lead) =>
-        lead.inspectionStatus === "Failed"
-    ).length,
+    addressLeads:
+      qualifiedLeads.filter(
+        (lead) => Boolean(lead.address)
+      ).length,
 
-    skipped: leads.filter(
-      (lead) =>
-        lead.inspectionStatus === "Skipped"
-    ).length,
+    locationLeads:
+      qualifiedLeads.filter(
+        (lead) =>
+          lead.latitude !== null &&
+          lead.longitude !== null
+      ).length,
 
-    duration: Date.now() - startedAt,
+    whatsappLeads:
+      qualifiedLeads.filter(
+        (lead) =>
+          lead.whatsappFound === true
+      ).length,
+
+    publishedWhatsAppLeads:
+      leads.filter(
+        (lead) =>
+          lead.whatsappFound === true
+      ).length,
+
+    titleMatchedWhatsAppLeads:
+      titleMatchedLeads.filter(
+        (lead) =>
+          lead.whatsappFound === true
+      ).length,
+
+    chatbotLeads:
+      qualifiedLeads.filter(
+        (lead) =>
+          lead.chatbotFound === true
+      ).length,
+
+    completed:
+      inspected.filter(
+        (lead) =>
+          lead.inspectionStatus === "Completed"
+      ).length,
+
+    partial:
+      inspected.filter(
+        (lead) =>
+          lead.inspectionStatus === "Partial"
+      ).length,
+
+    failed:
+      inspected.filter(
+        (lead) =>
+          lead.inspectionStatus === "Failed"
+      ).length,
+
+    skipped:
+      inspected.filter(
+        (lead) =>
+          lead.inspectionStatus === "Skipped"
+      ).length,
+
+    discoveryPartial:
+      responses.some(
+        (response) =>
+          response.status === "rejected" ||
+          response.value?.success === false ||
+          response.value?.partial === true
+      ),
+
+    duration:
+      Date.now() - startedAt,
 
     leads,
   };
 
-  console.log(
-    "[Free Lead Search] Finished:",
-    {
-      total: response.total,
-      phoneLeads: response.phoneLeads,
-      addressLeads: response.addressLeads,
-      whatsappLeads: response.whatsappLeads,
-      chatbotLeads: response.chatbotLeads,
-      completed: response.completed,
-      failed: response.failed,
-    }
-  );
+  console.log("[Free Lead Search] Finished:", {
+    total: response.total,
+
+    qualified:
+      response.qualifiedBusinesses,
+
+    titleMatched:
+      response.titleMatchedBusinesses,
+
+    unconfirmed:
+      response.unconfirmedBusinesses,
+
+    rejected:
+      response.rejectedBusinesses,
+
+    whatsappLeads:
+      response.whatsappLeads,
+
+    publishedWhatsAppLeads:
+      response.publishedWhatsAppLeads,
+
+    chatbotLeads:
+      response.chatbotLeads,
+
+    failed:
+      response.failed,
+  });
 
   return response;
 };
 
-// Export functions for independent background worker
+// ========================================
+// EXPORTS
+// ========================================
+
 module.exports = {
   searchAndInspectFreeLeads,
   inspectBusiness,
   extractBusinesses,
   deduplicateBusinesses,
+  validateCandidate,
+  validateLocation,
 };

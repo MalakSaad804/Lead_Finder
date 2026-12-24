@@ -1,4 +1,5 @@
-﻿const crypto = require("crypto");
+﻿
+const crypto = require("crypto");
 
 const FreeSearchJob = require("../models/FreeSearchJob");
 const FreeSearchResult = require("../models/FreeSearchResult");
@@ -11,39 +12,55 @@ const {
   inspectBusiness,
 } = require("./freeLeadInspectionService");
 
+// ========================================
+// WORKER CONFIGURATION
+// ========================================
+
 const CONCURRENCY = 2;
 const POLL_INTERVAL = 3000;
 const HEARTBEAT_INTERVAL = 10000;
 const STALE_TIMEOUT = 120000;
 
+const SUPPORTED_SOURCES = [
+  "Manual",
+  "Wikidata",
+  "Web Search",
+];
+
+const ACCEPTED_LOCATION_STATUSES = [
+  "city_evidence_found",
+  "city_title_match",
+];
+
 let timer = null;
 let busy = false;
 let enabled = false;
 
-// Running job filter
+// ========================================
+// JOB OWNERSHIP
+// ========================================
+
 const jobFilter = (job) => ({
   _id: job._id,
   status: "running",
   workerToken: job.workerToken,
 });
 
-// Worker ownership filter
 const ownershipFilter = (job) => ({
   _id: job._id,
+
   status: {
     $in: ["running", "cancelling"],
   },
+
   workerToken: job.workerToken,
 });
 
-// Check whether search is active
-const isJobActive = async (job) => {
-  return Boolean(
+const isJobActive = async (job) =>
+  Boolean(
     await FreeSearchJob.exists(jobFilter(job))
   );
-};
 
-// Update running job
 const updateJob = async (job, updates) => {
   return FreeSearchJob.updateOne(
     jobFilter(job),
@@ -56,7 +73,10 @@ const updateJob = async (job, updates) => {
   );
 };
 
-// Finalize cancellation
+// ========================================
+// CANCELLATION
+// ========================================
+
 const finalizeCancellation = async (job) => {
   return FreeSearchJob.updateOne(
     {
@@ -75,7 +95,10 @@ const finalizeCancellation = async (job) => {
   );
 };
 
-// Generate unique business key
+// ========================================
+// UNIQUE BUSINESS KEY
+// ========================================
+
 const getBusinessKey = (business) => {
   const identity =
     business.wikidataId ||
@@ -91,30 +114,135 @@ const getBusinessKey = (business) => {
     .digest("hex");
 };
 
-// Claim next pending job
+// ========================================
+// BUSINESS RESULT VALIDATION
+// ========================================
+
+const validateResult = (result) => {
+  if (!result) {
+    return {
+      accepted: false,
+      reason: "Inspection result unavailable.",
+    };
+  }
+
+  if (!SUPPORTED_SOURCES.includes(result.source)) {
+    return {
+      accepted: false,
+      reason: "Unsupported business source.",
+    };
+  }
+
+  if (
+    result.businessValidationStatus === "rejected" ||
+    result.locationEvidenceStatus === "city_mismatch"
+  ) {
+    return {
+      accepted: false,
+
+      reason:
+        result.businessValidationReason ||
+        "Business location validation failed.",
+    };
+  }
+
+  if (
+    !["Completed", "Partial"].includes(
+      result.inspectionStatus
+    )
+  ) {
+    return {
+      accepted: false,
+
+      reason:
+        result.inspectionError ||
+        "Website inspection failed or was skipped.",
+    };
+  }
+
+  if (!result.name || !result.website) {
+    return {
+      accepted: false,
+      reason: "Business information incomplete.",
+    };
+  }
+
+  // Accept address or inspected-title city evidence
+  if (
+    result.source === "Web Search" &&
+    !ACCEPTED_LOCATION_STATUSES.includes(
+      result.locationEvidenceStatus
+    )
+  ) {
+    return {
+      accepted: false,
+
+      reason:
+        result.businessValidationReason ||
+        "Insufficient location evidence.",
+    };
+  }
+
+  return {
+    accepted: true,
+
+    addressMatched:
+      result.locationEvidenceStatus ===
+      "city_evidence_found",
+
+    titleMatched:
+      result.locationEvidenceStatus ===
+      "city_title_match",
+
+    reason: null,
+  };
+};
+
+// ========================================
+// CLAIM NEXT JOB
+// ========================================
+
 const claimNextJob = async () => {
   const workerToken = crypto.randomUUID();
 
   return FreeSearchJob.findOneAndUpdate(
-    { status: "pending" },
+    {
+      status: "pending",
+    },
     {
       $set: {
         status: "running",
         workerToken,
+
         startedAt: new Date(),
         lastHeartbeatAt: new Date(),
+
         progress: 0,
+        totalBusinesses: 0,
+        inspectedBusinesses: 0,
+
+        whatsappLeads: 0,
+        chatbotLeads: 0,
+        failedInspections: 0,
+
+        currentBusiness: "",
         errorMessage: null,
       },
     },
     {
-      sort: { createdAt: 1 },
+      sort: {
+        createdAt: 1,
+      },
+
       returnDocument: "after",
     }
   ).select("+workerToken");
 };
 
-// Recover interrupted jobs
+// ========================================
+// RECOVER INTERRUPTED JOBS
+// ========================================
+
 const recoverStaleJobs = async () => {
   const staleBefore = new Date(
     Date.now() - STALE_TIMEOUT
@@ -123,13 +251,18 @@ const recoverStaleJobs = async () => {
   await FreeSearchJob.updateMany(
     {
       status: "running",
-      lastHeartbeatAt: { $lt: staleBefore },
+
+      lastHeartbeatAt: {
+        $lt: staleBefore,
+      },
     },
     {
       $set: {
         status: "failed",
+
         errorMessage:
           "Search interrupted. Please start a new search.",
+
         completedAt: new Date(),
         currentBusiness: "",
         workerToken: null,
@@ -140,11 +273,15 @@ const recoverStaleJobs = async () => {
   await FreeSearchJob.updateMany(
     {
       status: "cancelling",
-      lastHeartbeatAt: { $lt: staleBefore },
+
+      lastHeartbeatAt: {
+        $lt: staleBefore,
+      },
     },
     {
       $set: {
         status: "cancelled",
+
         completedAt: new Date(),
         currentBusiness: "",
         workerToken: null,
@@ -153,7 +290,219 @@ const recoverStaleJobs = async () => {
   );
 };
 
-// Process background search
+// ========================================
+// SAVE ACCEPTED BUSINESS
+// ========================================
+
+const saveBusinessResult = async (
+  job,
+  business,
+  result
+) => {
+  const businessKey = getBusinessKey(business);
+
+  const addressMatched =
+    result.locationEvidenceStatus ===
+    "city_evidence_found";
+
+  if (!(await isJobActive(job))) {
+    return false;
+  }
+
+  await FreeSearchResult.updateOne(
+    {
+      searchJob: job._id,
+      user: job.user,
+      businessKey,
+    },
+    {
+      $set: {
+        searchJob: job._id,
+        user: job.user,
+        businessKey,
+
+        name: result.name,
+
+        country: job.country,
+        city: job.city,
+        niche: job.niche,
+
+        source: result.source,
+
+        sourceUrl:
+          result.sourceUrl ||
+          result.website ||
+          "",
+
+        wikidataId:
+          result.wikidataId || null,
+
+        website:
+          result.website || "",
+
+        phone:
+          result.phone || "",
+
+        address:
+          result.address || "",
+
+        latitude:
+          addressMatched
+            ? result.latitude ?? null
+            : null,
+
+        longitude:
+          addressMatched
+            ? result.longitude ?? null
+            : null,
+
+        // Published WhatsApp information
+        whatsappFound:
+          result.whatsappFound ?? null,
+
+        whatsappNumber:
+          result.whatsappNumber || null,
+
+        whatsappLink:
+          result.whatsappLink || null,
+
+        whatsappEvidenceUrl:
+          result.whatsappEvidenceUrl || null,
+
+        whatsappContacts:
+          result.whatsappContacts || [],
+
+        whatsappVerified: false,
+
+        // Chatbot information
+        chatbotFound:
+          result.chatbotFound ?? null,
+
+        chatbotName:
+          result.chatbotName || null,
+
+        chatWidgetStatus:
+          result.chatWidgetStatus || "unknown",
+
+        chatWidgets:
+          result.chatWidgets || [],
+
+        // Lead qualification
+        leadScore:
+          result.leadScore ?? null,
+
+        leadCategory:
+          result.leadCategory || null,
+
+        inspectionStatus:
+          result.inspectionStatus,
+
+        inspectionError:
+          result.inspectionError || null,
+
+        inspectedAt:
+          result.inspectedAt || new Date(),
+
+        // Preserve supporting evidence
+        evidence: {
+          businessPhones:
+            result.businessPhones || [],
+
+          businessAddresses:
+            result.businessAddresses || [],
+
+          businessLocations:
+            addressMatched
+              ? result.businessLocations || []
+              : [],
+
+          phoneSource:
+            result.phoneSource || null,
+
+          addressSource:
+            result.addressSource || null,
+
+          locationSource:
+            addressMatched
+              ? result.locationSource || null
+              : null,
+
+          whatsappSource:
+            result.whatsappSource || null,
+
+          whatsappType:
+            result.whatsappType || "unknown",
+
+          whatsappOperationClaim:
+            result.whatsappOperationClaim ||
+            "unknown",
+
+          whatsappClaimExcerpt:
+            result.whatsappClaimExcerpt || null,
+
+          // Business validation evidence
+          businessValidationStatus:
+            result.businessValidationStatus ||
+            "unconfirmed",
+
+          businessValidationReason:
+            result.businessValidationReason ||
+            null,
+
+          // Location evidence
+          locationEvidenceStatus:
+            result.locationEvidenceStatus ||
+            "city_unconfirmed",
+
+          locationEvidenceType:
+            result.locationEvidenceType ||
+            "none",
+
+          locationEvidenceText:
+            result.locationEvidenceText ||
+            null,
+
+          locationEvidenceUrl:
+            result.locationEvidenceUrl ||
+            null,
+
+          // Discovery evidence
+          discoveryTitle:
+            result.discoveryTitle || null,
+
+          discoveryRelevanceScore:
+            result.discoveryRelevanceScore ??
+            null,
+
+          discoveryCityEvidence:
+            result.discoveryCityEvidence ||
+            null,
+
+          discoveryNicheEvidence:
+            result.discoveryNicheEvidence ||
+            null,
+
+          // Never claim independent verification
+          contactVerified: false,
+          whatsappTypeVerified: false,
+          identityVerified: false,
+          locationVerified: false,
+        },
+      },
+    },
+    {
+      upsert: true,
+      runValidators: true,
+    }
+  );
+
+  return true;
+};
+
+// ========================================
+// PROCESS BACKGROUND SEARCH
+// ========================================
+
 const processJob = async (job) => {
   const heartbeat = setInterval(() => {
     FreeSearchJob.updateOne(
@@ -179,7 +528,7 @@ const processJob = async (job) => {
 
     if (!(await isJobActive(job))) return;
 
-    // Discover businesses without paid APIs
+    // Discover businesses using free sources
     const discovery =
       await discoverFreeSearchBusinesses({
         country: job.country,
@@ -194,25 +543,68 @@ const processJob = async (job) => {
     if (!discovery.success) {
       throw new Error(
         discovery.message ||
-          "Business discovery failed."
+        "Business discovery failed."
       );
     }
 
-    const businesses = discovery.businesses;
+    const businesses = Array.isArray(
+      discovery.businesses
+    )
+      ? discovery.businesses
+      : [];
+
     const total = businesses.length;
 
     let inspected = 0;
+    let accepted = 0;
+    let rejected = 0;
+
+    let addressMatched = 0;
+    let titleMatched = 0;
+    let unconfirmed = 0;
+
     let whatsappLeads = 0;
     let chatbotLeads = 0;
+
     let failedInspections = 0;
     let incompleteInspections = 0;
 
-    await updateJob(job, {
-      totalBusinesses: total,
+    const discoveryUpdate = await updateJob(job, {
+      totalBusinesses: 0,
       progress: total ? 5 : 100,
     });
 
-    // Inspect businesses in small batches
+    if (!discoveryUpdate.matchedCount) return;
+
+    // Update counters consistently
+    const updateCounters = async () => {
+      return FreeSearchJob.updateOne(
+        ownershipFilter(job),
+        {
+          $set: {
+            totalBusinesses: accepted,
+            inspectedBusinesses: inspected,
+
+            whatsappLeads,
+            chatbotLeads,
+            failedInspections,
+
+            progress: total
+              ? Math.min(
+                  99,
+                  Math.round(
+                    5 + (inspected / total) * 95
+                  )
+                )
+              : 100,
+
+            lastHeartbeatAt: new Date(),
+          },
+        }
+      );
+    };
+
+    // Inspect websites in small batches
     for (
       let index = 0;
       index < total;
@@ -234,126 +626,108 @@ const processJob = async (job) => {
 
       if (!batchUpdate.matchedCount) return;
 
-      // Wait for all current inspections to settle
-      const settledResults = await Promise.allSettled(
-        batch.map(async (business) => {
-          if (!(await isJobActive(job))) {
-            return null;
-          }
+      const settledResults =
+        await Promise.allSettled(
+          batch.map(async (business) => {
+            if (!(await isJobActive(job))) {
+              return null;
+            }
 
-          return {
-            business,
-            result: await inspectBusiness(business),
-          };
-        })
-      );
+            return {
+              business,
 
-      // Do not start saving another result
-      // if cancellation has been requested
+              result: await inspectBusiness(
+                business
+              ),
+            };
+          })
+        );
+
       if (!(await isJobActive(job))) return;
 
       for (const settled of settledResults) {
         if (!(await isJobActive(job))) return;
 
+        // Continue if one website fails
         if (settled.status === "rejected") {
-          throw settled.reason;
+          inspected += 1;
+          rejected += 1;
+          failedInspections += 1;
+          incompleteInspections += 1;
+
+          console.error(
+            "[Business Inspection Failed]",
+            settled.reason?.message ||
+            "Unknown inspection error"
+          );
+
+          await updateCounters();
+
+          continue;
         }
 
         if (!settled.value) continue;
 
-        const { business, result } = settled.value;
+        const {
+          business,
+          result,
+        } = settled.value;
 
-        if (
-          !["Manual", "Wikidata"].includes(
-            result.source
-          )
-        ) {
-          throw new Error(
-            "Unsupported business source."
+        const validation = validateResult(result);
+
+        if (!validation.accepted) {
+          inspected += 1;
+          rejected += 1;
+          incompleteInspections += 1;
+
+          if (
+            !result ||
+            result.inspectionStatus === "Failed"
+          ) {
+            failedInspections += 1;
+          }
+
+          console.log(
+            "[Free Search Rejected]",
+            {
+              name: business.name,
+
+              location:
+                result?.locationEvidenceStatus,
+
+              reason:
+                validation.reason,
+            }
           );
+
+          await updateCounters();
+
+          continue;
         }
 
-        const businessKey =
-          getBusinessKey(business);
-
-        const {
-          _id,
-          id,
-          user,
-          searchJob,
-          createdAt,
-          updatedAt,
-          __v,
-          ...leadData
-        } = result;
-
-        if (!(await isJobActive(job))) return;
-
-        // Save inspected business
-        await FreeSearchResult.updateOne(
-          {
-            searchJob: job._id,
-            user: job.user,
-            businessKey,
-          },
-          {
-            $set: {
-              ...leadData,
-
-              searchJob: job._id,
-              user: job.user,
-              businessKey,
-
-              country: job.country,
-              city: job.city,
-              niche: job.niche,
-
-              evidence: {
-                businessPhones:
-                  result.businessPhones || [],
-
-                businessAddresses:
-                  result.businessAddresses || [],
-
-                businessLocations:
-                  result.businessLocations || [],
-
-                phoneSource:
-                  result.phoneSource || null,
-
-                addressSource:
-                  result.addressSource || null,
-
-                locationSource:
-                  result.locationSource || null,
-
-                whatsappSource:
-                  result.whatsappSource || null,
-
-                whatsappType:
-                  result.whatsappType || "unknown",
-
-                whatsappOperationClaim:
-                  result.whatsappOperationClaim ||
-                  "unknown",
-
-                whatsappClaimExcerpt:
-                  result.whatsappClaimExcerpt || null,
-
-                contactVerified: false,
-                whatsappTypeVerified: false,
-                identityVerified: false,
-              },
-            },
-          },
-          {
-            upsert: true,
-            runValidators: true,
-          }
+        // Save accepted business
+        const saved = await saveBusinessResult(
+          job,
+          business,
+          result
         );
 
-        inspected += 1;
+        if (!saved) return;
 
+        inspected += 1;
+        accepted += 1;
+
+        if (validation.addressMatched) {
+          addressMatched += 1;
+
+        } else if (validation.titleMatched) {
+          titleMatched += 1;
+
+        } else {
+          unconfirmed += 1;
+        }
+
+        // Count published contacts, not verified contacts
         if (result.whatsappFound === true) {
           whatsappLeads += 1;
         }
@@ -362,49 +736,63 @@ const processJob = async (job) => {
           chatbotLeads += 1;
         }
 
-        if (result.inspectionStatus === "Failed") {
-          failedInspections += 1;
-        }
-
-        if (result.inspectionStatus !== "Completed") {
+        if (
+          result.inspectionStatus !== "Completed"
+        ) {
           incompleteInspections += 1;
         }
 
-        // Keep counters consistent even if
-        // cancellation occurred during the write
-        await FreeSearchJob.updateOne(
-          ownershipFilter(job),
+        console.log(
+          "[Free Search Accepted]",
           {
-            $set: {
-              inspectedBusinesses: inspected,
-              whatsappLeads,
-              chatbotLeads,
-              failedInspections,
+            name: result.name,
 
-              progress: Math.min(
-                99,
-                Math.round(
-                  5 + (inspected / total) * 95
-                )
-              ),
+            location:
+              result.locationEvidenceStatus,
 
-              lastHeartbeatAt: new Date(),
-            },
+            evidenceType:
+              result.locationEvidenceType,
+
+            whatsappFound:
+              result.whatsappFound,
+
+            chatbotFound:
+              result.chatbotFound,
           }
         );
+
+        await updateCounters();
       }
     }
 
-    // Complete only if job is still running
+    // Mark search as partial when some
+    // candidates could not be accepted
+    const finalStatus =
+      incompleteInspections > 0 ||
+      discovery.partial ||
+      rejected > 0
+        ? "partial"
+        : "completed";
+
     const completed = await updateJob(job, {
-      status:
-        incompleteInspections > 0 ||
-        discovery.partial
-          ? "partial"
-          : "completed",
+      status: finalStatus,
 
       progress: 100,
+
+      totalBusinesses: accepted,
+      inspectedBusinesses: inspected,
+
+      whatsappLeads,
+      chatbotLeads,
+      failedInspections,
+
       currentBusiness: "",
+
+      errorMessage:
+        accepted === 0
+          ? "No suitable business websites passed validation."
+          : null,
+
       completedAt: new Date(),
       workerToken: null,
     });
@@ -414,11 +802,21 @@ const processJob = async (job) => {
         "[Free Search Worker] Finished:",
         {
           jobId: String(job._id),
-          total,
+
+          discovered: total,
           inspected,
+          accepted,
+          rejected,
+
+          addressMatched,
+          titleMatched,
+          unconfirmed,
+
           whatsappLeads,
           chatbotLeads,
           failedInspections,
+
+          status: finalStatus,
         }
       );
     }
@@ -431,8 +829,10 @@ const processJob = async (job) => {
 
     await updateJob(job, {
       status: "failed",
+
       errorMessage:
         "Search could not be completed. Please try again.",
+
       currentBusiness: "",
       completedAt: new Date(),
       workerToken: null,
@@ -441,8 +841,6 @@ const processJob = async (job) => {
   } finally {
     clearInterval(heartbeat);
 
-    // Final cancellation happens after
-    // current operations have settled
     const cancelled =
       await finalizeCancellation(job);
 
@@ -455,7 +853,10 @@ const processJob = async (job) => {
   }
 };
 
-// Background queue polling
+// ========================================
+// BACKGROUND QUEUE POLLING
+// ========================================
+
 const poll = async () => {
   if (!enabled || busy) return;
 
@@ -481,21 +882,27 @@ const poll = async () => {
   }
 };
 
-// Start independent free worker
+// ========================================
+// START FREE SEARCH WORKER
+// ========================================
+
 const startFreeSearchWorker = async () => {
   if (enabled) return true;
 
   if (
-    process.env.FREE_SEARCH_WORKER_ENABLED !== "true"
+    process.env.FREE_SEARCH_WORKER_ENABLED !==
+    "true"
   ) {
-    console.log("[Free Search Worker] Disabled");
+    console.log(
+      "[Free Search Worker] Disabled"
+    );
+
     return false;
   }
 
   await FreeSearchJob.init();
   await FreeSearchResult.init();
 
-  // Verify database indexes before activation
   await FreeSearchJob.createIndexes();
   await FreeSearchResult.createIndexes();
 
@@ -506,14 +913,19 @@ const startFreeSearchWorker = async () => {
     POLL_INTERVAL
   );
 
-  console.log("[Free Search Worker] Ready");
+  console.log(
+    "[Free Search Worker] Ready"
+  );
 
   void poll();
 
   return true;
 };
 
-// Stop accepting new jobs
+// ========================================
+// STOP FREE SEARCH WORKER
+// ========================================
+
 const stopFreeSearchWorker = () => {
   enabled = false;
 
@@ -522,20 +934,29 @@ const stopFreeSearchWorker = () => {
     timer = null;
   }
 
-  console.log("[Free Search Worker] Stopped");
+  console.log(
+    "[Free Search Worker] Stopped"
+  );
 };
 
-// Worker status
+// ========================================
+// WORKER STATUS
+// ========================================
+
 const getFreeSearchWorkerStatus = () => ({
   enabled,
   busy,
+
   concurrency: CONCURRENCY,
   maxLeads: 50,
 });
+
+// ========================================
+// EXPORTS
+// ========================================
 
 module.exports = {
   startFreeSearchWorker,
   stopFreeSearchWorker,
   getFreeSearchWorkerStatus,
 };
-

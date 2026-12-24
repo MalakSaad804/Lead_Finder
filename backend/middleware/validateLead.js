@@ -1,4 +1,4 @@
-
+﻿
 const validText = (value) =>
   typeof value === "string" &&
   value.trim().length > 0;
@@ -23,7 +23,7 @@ const validWebsite = (value) => {
 const allowedSources = [
   "Manual",
   "Google Places",
-  "Wikidata",
+  "Wikidata", "Web Search",
 ];
 
 const allowedStatuses = [
@@ -71,11 +71,11 @@ const validateLead = (req, res, next) => {
   // 3. Secure Wikidata lead saving
 
   if (
-    source === "Wikidata" ||
+    ["Wikidata", "Web Search"].includes(source) ||
     freeSearchResultId !== undefined ||
     saveToken !== undefined
   ) {
-    if (source !== "Wikidata") {
+    if (!["Wikidata", "Web Search"].includes(source)) {
       return res.status(400).json({
         success: false,
         message: "Invalid source for free search result.",
@@ -107,7 +107,7 @@ const validateLead = (req, res, next) => {
       }
 
       req.body = {
-        source: "Wikidata",
+        source,
         freeSearchResultId,
       };
 
@@ -115,7 +115,7 @@ const validateLead = (req, res, next) => {
     }
 
     if (
-      typeof saveToken !== "string" ||
+      source !== "Wikidata" || typeof saveToken !== "string" ||
       !/^[a-fA-F0-9]{64}$/.test(saveToken)
     ) {
       return res.status(400).json({
@@ -125,7 +125,7 @@ const validateLead = (req, res, next) => {
     }
 
     req.body = {
-      source: "Wikidata",
+      source,
       saveToken,
     };
 
@@ -224,3 +224,4 @@ const validateLead = (req, res, next) => {
 };
 
 module.exports = validateLead;
+

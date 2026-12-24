@@ -397,8 +397,7 @@ function prepareWikidataData(body) {
       40
     ),
 
-    sourceUrl:
-      `https://www.wikidata.org/wiki/${body.wikidataId.trim()}`,
+    sourceUrl: body.source === "Web Search" ? safeUrl(body.sourceUrl) : `https://www.wikidata.org/wiki/${body.wikidataId.trim()}`,
 
     identityVerified: false,
 
@@ -593,7 +592,7 @@ const createLead = async (req, res) => {
       const resultId = body.freeSearchResultId;
 
       if (
-        body.source !== "Wikidata" ||
+        !["Wikidata", "Web Search"].includes(body.source) ||
         body.saveToken !== undefined ||
         typeof resultId !== "string" ||
         !/^[a-fA-F0-9]{24}$/.test(resultId)
@@ -610,7 +609,7 @@ const createLead = async (req, res) => {
       const result = await FreeSearchResult.findOne({
         _id: resultId,
         user: userId,
-        source: "Wikidata",
+        source: body.source,
       }).lean();
 
       if (!result) {
@@ -629,7 +628,7 @@ const createLead = async (req, res) => {
       body = {
         ...evidence,
         ...result,
-        source: "Wikidata",
+        source: result.source,
         status: "New Lead",
       };
     }
@@ -700,7 +699,7 @@ const createLead = async (req, res) => {
       ![
         "Manual",
         "Google Places",
-        "Wikidata",
+        "Wikidata", "Web Search",
       ].includes(source)
     ) {
       return res.status(400).json({
@@ -843,8 +842,8 @@ const createLead = async (req, res) => {
         });
       }
 
-      // Wikidata lead
-      if (source === "Wikidata") {
+      // Discovered lead
+      if (["Wikidata", "Web Search"].includes(source)) {
         Object.assign(
           leadData,
           prepareWikidataData(body)
@@ -1001,7 +1000,7 @@ const updateLead = async (req, res) => {
     // Google Places and Wikidata:
     // Allow status updates only.
     if (
-      ["Google Places", "Wikidata"].includes(
+      ["Google Places", "Wikidata", "Web Search"].includes(
         existingLead.source
       )
     ) {
@@ -1191,5 +1190,6 @@ module.exports = {
   updateLead,
   deleteLead,
 };
+
 
 

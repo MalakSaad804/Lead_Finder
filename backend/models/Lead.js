@@ -1,7 +1,7 @@
-
+﻿
 const mongoose = require("mongoose");
 
-// Published WhatsApp Contact Schema
+// WhatsApp Contact Schema
 const whatsappContactSchema = new mongoose.Schema(
   {
     number: {
@@ -10,33 +10,27 @@ const whatsappContactSchema = new mongoose.Schema(
       trim: true,
       match: /^\+[1-9]\d{7,14}$/,
     },
-
     link: {
       type: String,
       default: "",
     },
-
     pageUrl: {
       type: String,
       default: "",
     },
-
     source: {
       type: String,
       default: "published_link",
     },
-
     verified: {
       type: Boolean,
       default: false,
     },
   },
-  {
-    _id: false,
-  }
+  { _id: false }
 );
 
-// Business Phone Evidence Schema
+// Business Phone Schema
 const businessPhoneSchema = new mongoose.Schema(
   {
     number: {
@@ -44,33 +38,27 @@ const businessPhoneSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-
     pageUrl: {
       type: String,
       default: "",
     },
-
     source: {
       type: String,
       default: "",
     },
-
     countryContext: {
       type: String,
       default: null,
     },
-
     verified: {
       type: Boolean,
       default: false,
     },
   },
-  {
-    _id: false,
-  }
+  { _id: false }
 );
 
-// Business Address Evidence Schema
+// Business Address Schema
 const businessAddressSchema = new mongoose.Schema(
   {
     address: {
@@ -78,28 +66,23 @@ const businessAddressSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-
     pageUrl: {
       type: String,
       default: "",
     },
-
     source: {
       type: String,
       default: "",
     },
-
     verified: {
       type: Boolean,
       default: false,
     },
   },
-  {
-    _id: false,
-  }
+  { _id: false }
 );
 
-// Business Location Evidence Schema
+// Business Location Schema
 const businessLocationSchema = new mongoose.Schema(
   {
     latitude: {
@@ -108,40 +91,32 @@ const businessLocationSchema = new mongoose.Schema(
       min: -90,
       max: 90,
     },
-
     longitude: {
       type: Number,
       required: true,
       min: -180,
       max: 180,
     },
-
     pageUrl: {
       type: String,
       default: "",
     },
-
     source: {
       type: String,
       default: "",
     },
-
     verified: {
       type: Boolean,
       default: false,
     },
   },
-  {
-    _id: false,
-  }
+  { _id: false }
 );
 
 // Main Lead Schema
 const leadSchema = new mongoose.Schema(
   {
-    // =====================================
     // 1. Business Information
-    // =====================================
 
     name: {
       type: String,
@@ -170,9 +145,7 @@ const leadSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // =====================================
     // 2. Business Contact Information
-    // =====================================
 
     address: {
       type: String,
@@ -217,9 +190,7 @@ const leadSchema = new mongoose.Schema(
       default: false,
     },
 
-    // =====================================
     // 3. Business Location
-    // =====================================
 
     latitude: {
       type: Number,
@@ -251,9 +222,7 @@ const leadSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =====================================
     // 4. Google Place ID
-    // =====================================
 
     googlePlaceId: {
       type: String,
@@ -264,9 +233,7 @@ const leadSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // =====================================
     // 5. Wikidata Business ID
-    // =====================================
 
     wikidataId: {
       type: String,
@@ -284,9 +251,7 @@ const leadSchema = new mongoose.Schema(
       },
     },
 
-    // =====================================
     // 6. Business Discovery Source
-    // =====================================
 
     source: {
       type: String,
@@ -294,6 +259,7 @@ const leadSchema = new mongoose.Schema(
         "Manual",
         "Google Places",
         "Wikidata",
+        "Web Search",
       ],
       default: "Manual",
     },
@@ -309,9 +275,7 @@ const leadSchema = new mongoose.Schema(
       default: false,
     },
 
-    // =====================================
     // 7. WhatsApp Information
-    // =====================================
 
     whatsappFound: {
       type: Boolean,
@@ -369,9 +333,7 @@ const leadSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =====================================
     // 8. Chatbot Information
-    // =====================================
 
     chatbotFound: {
       type: Boolean,
@@ -388,9 +350,7 @@ const leadSchema = new mongoose.Schema(
       default: "unknown",
     },
 
-    // =====================================
     // 9. Lead Qualification
-    // =====================================
 
     leadScore: {
       type: Number,
@@ -405,9 +365,7 @@ const leadSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =====================================
     // 10. Website Inspection
-    // =====================================
 
     inspectionStatus: {
       type: String,
@@ -432,9 +390,7 @@ const leadSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =====================================
     // 11. Lead Management Status
-    // =====================================
 
     status: {
       type: String,
@@ -446,16 +402,17 @@ const leadSchema = new mongoose.Schema(
       default: "New Lead",
     },
 
-    // =====================================
     // 12. Lead Owner
-    // =====================================
 
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
 
       required: function () {
-        return this.source === "Wikidata";
+        return [
+          "Wikidata",
+          "Web Search",
+        ].includes(this.source);
       },
     },
   },
@@ -464,9 +421,7 @@ const leadSchema = new mongoose.Schema(
   }
 );
 
-// =====================================
 // Prevent Duplicate Google Places Leads
-// =====================================
 
 leadSchema.index(
   {
@@ -475,7 +430,6 @@ leadSchema.index(
   },
   {
     unique: true,
-
     partialFilterExpression: {
       googlePlaceId: {
         $gt: "",
@@ -484,9 +438,7 @@ leadSchema.index(
   }
 );
 
-// =====================================
 // Prevent Duplicate Wikidata Leads
-// =====================================
 
 leadSchema.index(
   {
@@ -495,10 +447,8 @@ leadSchema.index(
   },
   {
     unique: true,
-
     partialFilterExpression: {
       source: "Wikidata",
-
       wikidataId: {
         $gt: "",
       },
@@ -506,16 +456,15 @@ leadSchema.index(
   }
 );
 
-// =====================================
 // Improve User Lead Query Performance
-// =====================================
 
 leadSchema.index({
   user: 1,
   createdAt: -1,
 });
 
-// Lead Model
+// Export Lead Model
+
 const Lead = mongoose.model("Lead", leadSchema);
 
 module.exports = Lead;

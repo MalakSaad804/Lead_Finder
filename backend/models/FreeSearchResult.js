@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+﻿const mongoose = require("mongoose");
 
 const freeSearchResultSchema = new mongoose.Schema(
   {
@@ -42,7 +42,7 @@ const freeSearchResultSchema = new mongoose.Schema(
 
     source: {
       type: String,
-      enum: ["Manual", "Wikidata"],
+      enum: ["Manual", "Wikidata", "Web Search"],
       required: true,
     },
 
@@ -213,3 +213,4 @@ module.exports = mongoose.model(
   "FreeSearchResult",
   freeSearchResultSchema
 );
+

@@ -1,3 +1,4 @@
+
 const {
   searchFreeBusinesses,
 } = require("./freeBusinessDiscoveryService");
@@ -7,29 +8,24 @@ const {
 } = require("./wikidataBusinessDiscoveryService");
 
 const {
+  discoverWebBusinesses,
+} = require("./webSearchDiscoveryService");
+
+const {
   extractBusinesses,
   deduplicateBusinesses,
 } = require("./freeLeadInspectionService");
 
-const MAX_LEADS = 50;
-
-const discoverFreeSearchBusinesses = async ({
+async function discoverFreeSearchBusinesses({
   country,
   city,
   niche,
   userId,
   limit = 10,
-}) => {
-  const requestedLimit = Number(limit);
-
+}) {
   const safeLimit = Math.min(
-    MAX_LEADS,
-    Math.max(
-      1,
-      Number.isFinite(requestedLimit)
-        ? Math.floor(requestedLimit)
-        : 10
-    )
+    50,
+    Math.max(1, Math.floor(Number(limit) || 10))
   );
 
   const filters = {
@@ -40,67 +36,49 @@ const discoverFreeSearchBusinesses = async ({
     limit: safeLimit,
   };
 
-  console.log("[Background Free Discovery]", {
-    country,
-    city,
-    niche,
-    limit: safeLimit,
-  });
+  const responses = await Promise.allSettled([
+    searchFreeBusinesses(filters),
+    discoverWikidataBusinesses(filters),
+    discoverWebBusinesses(filters),
+  ]);
 
-  const [localResponse, onlineResponse] =
-    await Promise.allSettled([
-      searchFreeBusinesses(filters),
-      discoverWikidataBusinesses(filters),
-    ]);
-
-  const localBusinesses =
-    localResponse.status === "fulfilled"
-      ? extractBusinesses(localResponse.value)
-      : [];
-
-  const onlineBusinesses =
-    onlineResponse.status === "fulfilled"
-      ? extractBusinesses(onlineResponse.value)
-      : [];
-
-  const localFailed =
-    localResponse.status === "rejected" ||
-    localResponse.value?.success === false;
-
-  const onlineFailed =
-    onlineResponse.status === "rejected" ||
-    onlineResponse.value?.success === false;
+  const results = responses.map((response) =>
+    response.status === "fulfilled"
+      ? extractBusinesses(response.value)
+      : []
+  );
 
   const businesses = deduplicateBusinesses([
-    ...localBusinesses,
-    ...onlineBusinesses,
+    ...results[0],
+    ...results[2],
+    ...results[1],
   ]).slice(0, safeLimit);
 
-  if (
-    businesses.length === 0 &&
-    (localFailed || onlineFailed)
-  ) {
-    return {
-      success: false,
-      message: "Business discovery temporarily unavailable.",
-      total: 0,
-      businesses: [],
-    };
-  }
+  const partial = responses.some(
+    (response) =>
+      response.status === "rejected" ||
+      response.value?.success === false
+  );
 
   return {
-    success: true,
+    success: businesses.length > 0 || !partial,
     country,
     city,
     niche,
     requestedLeads: safeLimit,
     total: businesses.length,
-    localBusinesses: localBusinesses.length,
-    onlineBusinesses: onlineBusinesses.length,
-    partial: localFailed || onlineFailed,
+    localBusinesses: results[0].length,
+    onlineBusinesses: results[1].length + results[2].length,
+    webBusinesses: results[2].length,
+    partial,
     businesses,
+    message: businesses.length
+      ? "Businesses discovered successfully."
+      : partial
+        ? "Business discovery partially unavailable."
+        : "No businesses found.",
   };
-};
+}
 
 module.exports = {
   discoverFreeSearchBusinesses,
