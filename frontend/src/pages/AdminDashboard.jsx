@@ -131,20 +131,20 @@ function AdminDashboard() {
     <div className="mx-auto max-w-7xl space-y-6">
 
       {/* Header */}
-      <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#071B49] p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
+      <div className="flex flex-col justify-between gap-4 py-2 sm:flex-row sm:items-center">
 
         <div>
 
-          <div className="mb-3 flex items-center gap-2 text-sm text-white/80">
+          <div className="mb-3 flex items-center gap-2 text-sm text-slate-500">
             <ShieldCheck size={18} />
             Administrator
           </div>
 
-          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#071B49] sm:text-3xl">
             Admin Dashboard
           </h1>
 
-          <p className="mt-2 text-sm text-white/80">
+          <p className="mt-2 text-sm text-slate-500">
             Manage users, system usage and market settings.
           </p>
 
@@ -154,7 +154,7 @@ function AdminDashboard() {
           type="button"
           onClick={fetchUsers}
           disabled={loading || Boolean(updatingUser)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-100 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#071B49] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
         >
           <RefreshCw
             size={18}
