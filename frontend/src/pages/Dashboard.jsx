@@ -1,3 +1,4 @@
+import { Search, ArrowUpRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import React, { useEffect, useState } from "react";
@@ -347,7 +348,7 @@ function Dashboard() {
 
     source: isGoogleLead(lead)
       ? "Google Places"
-      : "Manual",
+      : lead.source || "Manual",
 
     status: lead.status || "New Lead",
   }));
@@ -386,17 +387,30 @@ function Dashboard() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-7xl space-y-6">
 
       {/* Dashboard Heading */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#071B49] p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
+        <div>
+        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
           Dashboard
         </h1>
 
-        <p className="mt-2 text-gray-600">
-          Welcome to your Lead Finder dashboard.
+        <p className="mt-2 text-sm text-white/80">
+          Manage your leads and discover new businesses.
         </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => navigate(isAuthenticated ? "/search" : "/login")}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-100"
+        >
+          <Search size={18} />
+          Find Businesses
+          <ArrowUpRight size={16} />
+        </button>
+
       </div>
 
       {/* Dashboard Error */}
@@ -418,7 +432,7 @@ function Dashboard() {
       )}
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
         {stats.map((stat, index) => (
           <StatCard
@@ -431,7 +445,7 @@ function Dashboard() {
       </div>
 
       {/* Recent Leads */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
         <div className="p-6 border-b border-gray-200 flex justify-between items-center flex-wrap gap-4">
 

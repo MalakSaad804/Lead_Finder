@@ -1,130 +1,233 @@
-
 @import "tailwindcss";
 
-/* =================================
-   LEAD FINDER — SIMPLE THEME
-   Dark Blue + White
-================================= */
-
 @theme {
-  --color-*: initial;
-  --color-navy: #0a1f44;
-  --color-white: #ffffff;
+  --color-navy: #071B49;
   --font-sans: "Inter", "Segoe UI", Arial, sans-serif;
 }
 
+:root {
+  font-family: "Inter", "Segoe UI", Arial, sans-serif;
+  color: #111111;
+  background: #ffffff;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background: #ffffff;
-  color: #0a1f44;
-}
-
-/* Header */
-header {
-  background: #0a1f44 !important;
-  color: #ffffff !important;
-}
-
-header * {
-  color: #ffffff !important;
-}
-
-header button {
-  background: transparent !important;
-  border: 2px solid #ffffff !important;
-  border-radius: 8px;
-}
-
-/* Sidebar */
-aside {
-  background: #0a1f44 !important;
-}
-
-aside * {
-  color: #ffffff !important;
-}
-
-aside a,
-aside button {
-  background: transparent !important;
-  border: 2px solid #ffffff !important;
-  border-radius: 8px;
-  box-shadow: none !important;
-}
-
-aside div {
-  background: transparent !important;
-}
-
-/* Main Content */
-main {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
   background: #ffffff;
 }
 
-main button,
-main select,
-main input {
-  background: #ffffff !important;
-  color: #0a1f44 !important;
-  border: 1px solid #0a1f44 !important;
-  border-radius: 8px;
-  box-shadow: none !important;
+#root {
+  min-height: 100vh;
 }
 
-main button * {
-  color: #0a1f44 !important;
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
-main button {
+button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #071B49;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #071B49;
+  color: #ffffff;
+}
+
+/* Scrollbar */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #071b4940 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #071b4940;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #071b4980;
+}
+
+/* Shared cards */
+
+.app-card {
+  background: #ffffff;
+  border: 1px solid #071b491a;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px #071b4906;
+}
+
+/* Shared buttons */
+
+.btn-primary,
+.login-submit,
+.download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border: 1px solid #071B49;
+  border-radius: 10px;
+  background: #071B49;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.btn-primary:hover,
+.login-submit:hover,
+.download-btn:hover {
+  opacity: 0.88;
+}
+
+.login-submit {
+  width: 100%;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border: 1px solid #071b4933;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #071B49;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.btn-secondary:hover {
+  background: #071b4908;
+}
+
+/* Shared form fields */
+
+.app-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid #071b4933;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #111111;
+  outline: none;
+  transition: border-color 180ms ease;
+}
+
+.app-input:focus {
+  border-color: #071B49;
+}
+
+.app-input::placeholder {
+  color: #11111166;
+}
+
 /* Tables */
+
 main table {
   width: 100%;
   border-collapse: collapse;
 }
 
-main thead {
-  background: #0a1f44;
-}
-
 main th {
-  color: #ffffff !important;
+  padding: 14px 16px;
   text-align: left;
-  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 main td {
-  color: #0a1f44;
-  padding: 12px 16px;
-  border-top: 1px solid #0a1f44;
+  padding: 14px 16px;
+  font-size: 14px;
+  border-bottom: 1px solid #071b4910;
 }
 
-/* Download Buttons */
-main button.download-btn {
-  background: #0a1f44 !important;
-  color: #ffffff !important;
-  border: 1px solid #0a1f44 !important;
+main tbody tr {
+  transition: background 180ms ease;
 }
 
-main button.download-btn * {
-  color: #ffffff !important;
+main tbody tr:hover {
+  background: #071b4905;
 }
 
-/* Login Submit Button */
-button.login-submit {
-  background-color: #071B49 !important;
-  color: #ffffff !important;
-  border: 1px solid #071B49 !important;
-  width: 100%;
-  cursor: pointer;
+/* Page animation */
+
+.page-enter {
+  animation: pageEnter 220ms ease-out;
 }
 
-button.login-submit:hover {
-  background-color: #123B7A !important;
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-button.login-submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

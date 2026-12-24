@@ -1,3 +1,4 @@
+import { MapPin, Phone, Globe, MessageCircle, Bot, Target, ClipboardCheck } from "lucide-react";
 
 import {
   embeddedBusinessMap,
@@ -124,7 +125,7 @@ function SourceLink({ url }) {
   if (!link) return null;
 
   return (
-    <p className="mt-1 break-all text-xs text-black">
+    <p className="mt-2 break-all text-xs text-slate-500">
       Source:{" "}
       <a
         href={link}
@@ -139,10 +140,24 @@ function SourceLink({ url }) {
 }
 
 // Reusable information section
+const sectionIcons = {
+  "Business Address": MapPin,
+  "Business Phone": Phone,
+  "Business Website": Globe,
+  "WhatsApp Number": MessageCircle,
+  "Chatbot Status": Bot,
+  "Lead Score": Target,
+  "Inspection Status": ClipboardCheck,
+  "Google Maps Location": MapPin,
+};
+
 function Section({ title, children }) {
+  const Icon = sectionIcons[title];
+
   return (
-    <div className="space-y-2 border-t border-[#071B49]/20 pt-3">
-      <p className="font-bold text-[#071B49]">
+    <div className="space-y-2 border-t border-slate-200 pt-4">
+      <p className="flex items-center gap-2 font-semibold text-[#071B49]">
+        {Icon && <Icon size={17} aria-hidden="true" />}
         {title}
       </p>
 
@@ -174,6 +189,7 @@ function formatWidgetStatus(status) {
 
 export default function BusinessContactMap({
   place = {},
+  showName = true,
   websiteLink,
   evidence,
   onInspect,
@@ -364,18 +380,13 @@ export default function BusinessContactMap({
     );
 
   return (
-    <div className="space-y-4 rounded-xl border border-[#071B49] bg-white p-5 text-sm text-black">
+    <div className="min-w-0 space-y-4 text-sm leading-relaxed text-slate-700">
 
-      {/* Business Name */}
-      <div>
-        <p className="font-bold text-[#071B49]">
-          Business Name
-        </p>
-
-        <h3 className="mt-1 break-words text-xl font-bold text-[#071B49]">
+      {showName && (
+        <h3 className="break-words text-xl font-semibold tracking-tight text-[#071B49]">
           {place.name || "Unavailable"}
         </h3>
-      </div>
+      )}
 
       {/* Business Address */}
       <Section title="Business Address">
@@ -384,7 +395,7 @@ export default function BusinessContactMap({
           businessAddresses.map((item, index) => (
             <div
               key={`${item.address}-${index}`}
-              className="rounded-lg border border-[#071B49]/20 p-3"
+              className="rounded-xl bg-slate-50/80 p-3"
             >
               <p className="break-words font-medium">
                 {item.address}
@@ -427,7 +438,7 @@ export default function BusinessContactMap({
             return (
               <div
                 key={`${number}-${index}`}
-                className="rounded-lg border border-[#071B49]/20 p-3"
+                className="rounded-xl bg-slate-50/80 p-3"
               >
                 <p className="text-base font-bold text-[#071B49]">
                   {number}
@@ -490,7 +501,7 @@ export default function BusinessContactMap({
             return (
               <div
                 key={`${number}-${index}`}
-                className="space-y-2 rounded-lg border border-[#071B49]/20 p-3"
+                className="space-y-2 rounded-xl bg-slate-50/80 p-3"
               >
                 <p className="text-lg font-bold text-[#071B49]">
                   {number}
@@ -529,7 +540,7 @@ export default function BusinessContactMap({
       {/* Chatbot Status */}
       <Section title="Chatbot Status">
 
-        <span className="inline-block rounded-lg border border-[#071B49] px-3 py-1 font-semibold text-[#071B49]">
+        <span className="inline-block rounded-full bg-[#071B49]/5 px-3 py-1 text-xs font-semibold text-[#071B49]">
           {chatbotStatus}
         </span>
 
@@ -603,7 +614,7 @@ export default function BusinessContactMap({
       {/* Inspection Status */}
       <Section title="Inspection Status">
 
-        <span className="inline-block rounded-lg border border-[#071B49] px-3 py-1 font-semibold text-[#071B49]">
+        <span className="inline-block rounded-full bg-[#071B49]/5 px-3 py-1 text-xs font-semibold text-[#071B49]">
           {inspectionStatus}
         </span>
 
@@ -660,7 +671,7 @@ export default function BusinessContactMap({
         </p>
 
         {hasCoordinates && (
-          <div className="space-y-1 rounded-lg border border-[#071B49]/20 p-3">
+          <div className="space-y-1 rounded-xl bg-slate-50/80 p-3">
             <p>
               <strong>Latitude: </strong>
               {latitude}

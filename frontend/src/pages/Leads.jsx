@@ -1,4 +1,7 @@
-﻿
+import { Link } from "react-router-dom";
+import { Search, Download, Trash2, MapPin, FolderOpen, ExternalLink } from "lucide-react";
+import StatCard from "../Components/StatCard";
+
 import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import backendApi from "../api/backendApi";
@@ -574,17 +577,54 @@ function Leads() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-7xl space-y-6">
 
-      {/* Page Heading */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">
-          My Leads
-        </h1>
 
-        <p className="mt-2 text-gray-600">
-          Manage your saved business leads.
-        </p>
+
+      <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#071B49] p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
+
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            My Leads
+          </h1>
+
+          <p className="mt-2 text-sm text-white/80">
+            Manage, qualify and export your saved businesses.
+          </p>
+        </div>
+
+        <Link
+          to="/search"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-100"
+        >
+          <Search size={18} />
+          Find Businesses
+        </Link>
+
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <StatCard
+          title="Total Leads"
+          value={loading || error ? "-" : leads.length}
+        />
+
+        <StatCard
+          title="Google Places Leads"
+          value={loading || error ? "-" : googleLeads.length}
+        />
+
+        <StatCard
+          title="CSV Exported"
+          value={loading || error ? "-" : csvExportedCount}
+        />
+
+        <StatCard
+          title="XLSX Exported"
+          value={loading || error ? "-" : xlsxExportedCount}
+        />
+
       </div>
 
       {/* Error Message */}
@@ -602,14 +642,14 @@ function Leads() {
       )}
 
       {/* Export Management */}
-      <div className="rounded-xl border border-blue-100 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
 
         <div className="flex flex-wrap items-center justify-between gap-4">
 
           <div>
 
             <h2 className="text-lg font-bold text-[#071B49]">
-              Total Leads: {leads.length}
+              Export & Manage
             </h2>
 
             <p className="mt-1 text-sm text-gray-500">
@@ -626,34 +666,23 @@ function Leads() {
               {leads.length} leads
             </p>
 
-            <p className="mt-3 text-sm font-semibold text-[#071B49]">
-              Google Places Leads:{" "}
-              {googleLeads.length}
+
+
+            <p className="mt-3 text-sm text-slate-600">
+              Eligible non-Google leads: {exportableLeads.length}
             </p>
 
-            <p className="text-sm font-semibold text-gray-700">
-              Manual Leads:{" "}
-              {exportableLeads.length}
-            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
 
-            <p className="mt-2 text-sm font-semibold text-green-700">
-              CSV Exported: {csvExportedCount}
-            </p>
+              <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-[#071B49]">
+                New CSV: {newCsvLeads.length}
+              </span>
 
-            <p className="text-sm font-semibold text-[#071B49]">
-              XLSX Exported: {xlsxExportedCount}
-            </p>
+              <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-[#071B49]">
+                New XLSX: {newXlsxLeads.length}
+              </span>
 
-            <p className="mt-1 text-sm font-semibold text-orange-600">
-              CSV Not Exported:{" "}
-              {newCsvLeads.length}
-            </p>
-
-            <p className="text-sm font-semibold text-orange-600">
-              XLSX Not Exported:{" "}
-              {newXlsxLeads.length}
-            </p>
-
+            </div>
           </div>
 
           {/* Leads Per Page */}
@@ -696,8 +725,9 @@ function Leads() {
               !!updatingId ||
               newCsvLeads.length === 0
             }
-            className="rounded-lg bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#071B49] bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
+            <Download size={17} />
             {exporting
               ? "Exporting..."
               : "Download New CSV"}
@@ -713,8 +743,9 @@ function Leads() {
               !!updatingId ||
               newXlsxLeads.length === 0
             }
-            className="rounded-lg bg-[#071B49] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123B7A] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#071B49] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
+            <Download size={17} />
             {exporting
               ? "Exporting..."
               : "Download New XLSX"}
@@ -724,7 +755,7 @@ function Leads() {
 
         <p className="mt-3 text-xs text-gray-500">
           CSV and XLSX exports are tracked separately.
-          Only eligible manual leads can be exported.
+          Only eligible non-Google leads can be exported.
         </p>
 
         {googleLeads.length > 0 && (
@@ -745,7 +776,7 @@ function Leads() {
 
       ) : leads.length > 0 ? (
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
 
           {currentLeads.map((lead) => {
             const googleLead = isGoogleLead(lead);
@@ -781,11 +812,11 @@ function Leads() {
             return (
               <div
                 key={lead._id}
-                className="rounded-xl border border-gray-200 border-t-4 border-t-[#071B49] bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-[#071B49]/30 hover:shadow-md sm:p-6"
               >
 
                 {/* Lead Name */}
-                <h2 className="text-xl font-bold text-[#071B49]">
+                <h2 className="break-words text-xl font-semibold tracking-tight text-[#071B49]">
                   {displayData.name ||
                     (googleLead
                       ? "Saved Google Places Business"
@@ -804,7 +835,7 @@ function Leads() {
                   >
                     {googleLead
                       ? "Google Places"
-                      : "Manual Lead"}
+                      : lead.source || "Manual Lead"}
                   </span>
 
                   {!googleLead && (
@@ -840,7 +871,7 @@ function Leads() {
                 </div>
 
                 {/* Business Information */}
-                <div className="mt-4 space-y-3">
+                <div className="mt-5 space-y-3 border-t border-slate-200 pt-4">
 
                   <p className="text-sm text-gray-700">
                     <strong>Country:</strong>{" "}
@@ -880,7 +911,7 @@ function Leads() {
                         href={websiteLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="break-all text-blue-600 hover:underline"
+                        className="break-all font-medium text-[#071B49] underline underline-offset-4"
                       >
                         {displayData.website}
                       </a>
@@ -975,12 +1006,13 @@ function Leads() {
                         href={mapLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-800"
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#071B49] px-4 py-2 text-sm font-semibold text-[#071B49] hover:bg-slate-50"
                       >
+                        <MapPin size={16} />
                         {googleLead
                           ? "View Google Maps"
                           : "View Map"}
-                        {" ↗"}
+                        <ExternalLink size={14} />
                       </a>
 
                     </div>
@@ -1049,8 +1081,9 @@ function Leads() {
                   onClick={() =>
                     handleRemoveLead(lead._id)
                   }
-                  className="mt-6 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                 >
+                  <Trash2 size={16} />
                   {deletingId === lead._id
                     ? "Removing..."
                     : "Remove Lead"}
@@ -1064,15 +1097,17 @@ function Leads() {
 
       ) : (
 
-        <div className="rounded-xl border border-blue-100 bg-white p-10 text-center">
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
 
-          <h2 className="text-xl font-bold text-[#071B49]">
+          <FolderOpen size={40} className="mx-auto mb-4 text-[#071B49]" />
+          <h2 className="break-words text-xl font-semibold tracking-tight text-[#071B49]">
             No Leads Available
           </h2>
 
           <p className="mt-2 text-gray-500">
             You have no saved leads right now.
           </p>
+          <Link to="/search" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#071B49] px-5 py-3 text-sm font-semibold text-white"><Search size={17} /> Search Leads</Link>
 
         </div>
       )}

@@ -1,7 +1,21 @@
-
-import React, { useState } from "react";
+import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
+
+import {
+  Search,
+  UserRound,
+  Mail,
+  LockKeyhole,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  Building2,
+  Database,
+  FileSpreadsheet,
+} from "lucide-react";
+
 import backendApi from "../api/backendApi";
 
 function Register() {
@@ -18,39 +32,48 @@ function Register() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
     setError("");
 
     if (!name.trim() || !email.trim() || !password || !confirmPassword) {
-      setError("Please fill in all fields");
+      setError("Please fill in all fields.");
       return;
     }
 
-    if (!/\S+@\S+\.\S+/.test(email)) {
-      setError("Please enter a valid email");
+    if (!/\S+@\S+\.\S+/.test(email.trim())) {
+      setError("Please enter a valid email.");
       return;
     }
 
     if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+      setError("Password must be at least 6 characters.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match");
+      setError("Passwords do not match.");
       return;
     }
+
+    let registered = false;
 
     try {
       setLoading(true);
 
-      // Register User with Backend
-      await backendApi.post("/users/register", {
+      const response = await backendApi.post("/users/register", {
         name: name.trim(),
         email: email.trim(),
         password,
       });
 
-      // Login automatically after successful registration
+      if (response.data?.success === false) {
+        throw new Error(response.data.message || "Registration failed.");
+      }
+
+      registered = true;
+
       const loginResponse = await backendApi.post("/users/login", {
         email: email.trim(),
         password,
@@ -58,14 +81,21 @@ function Register() {
 
       const { user, token } = loginResponse.data;
 
+      if (loginResponse.data.success === false || !user || !token) {
+        throw new Error("Unable to sign in automatically.");
+      }
+
       login(user, token);
 
       navigate("/", { replace: true });
 
-    } catch (error) {
+    } catch (err) {
       setError(
-        error.response?.data?.message ||
-        "Registration failed! Please try again."
+        registered
+          ? "Account created successfully. Please sign in."
+          : err.response?.data?.message ||
+            err.message ||
+            "Registration failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -73,137 +103,276 @@ function Register() {
   };
 
   const inputClass =
-    "w-full rounded-xl border border-blue-200 bg-white px-4 py-3 text-gray-900 outline-none transition-all duration-300 placeholder:text-gray-400 focus:border-[#071B49] focus:ring-2 focus:ring-blue-200";
+    "w-full rounded-xl border border-slate-300 bg-white py-3 pl-12 pr-4 text-sm text-black outline-none focus:border-[#071B49] focus:ring-2 focus:ring-[#071B49]/10 disabled:opacity-50";
+
+  const labelClass =
+    "mb-2 block text-sm font-semibold text-[#071B49]";
+
+  const iconClass =
+    "pointer-events-none absolute left-4 top-3.5 text-slate-400";
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#071B49] via-[#123B7A] to-slate-900 p-4">
+    <main className="grid min-h-screen bg-white lg:grid-cols-2">
 
-      <div className="w-full max-w-md rounded-3xl border border-blue-100 bg-white p-8 shadow-2xl">
+      {/* Branding Panel */}
+      <section className="hidden flex-col justify-between bg-[#071B49] p-12 text-white lg:flex xl:p-16">
 
-        {/* Heading */}
-        <div className="mb-7 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#071B49] text-3xl text-white shadow-lg">
-            🚀
+        <div className="flex items-center gap-3">
+
+          <div className="rounded-xl bg-white/10 p-3">
+            <Search size={26} />
           </div>
 
-          <h1 className="mt-5 text-3xl font-bold text-[#071B49]">
-            Create Account
-          </h1>
+          <span className="text-2xl font-bold">
+            Lead Finder
+          </span>
 
-          <p className="mt-2 text-gray-500">
-            Join Lead Finder today
-          </p>
         </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-600">
-            {error}
-          </div>
-        )}
+        <div className="max-w-lg">
 
-        {/* Register Form */}
-        <form onSubmit={handleRegister} className="space-y-4">
+          <h1 className="text-4xl font-semibold leading-tight tracking-tight text-white xl:text-5xl">
+            Discover businesses.
+            <br />
+            Manage opportunities.
+          </h1>
 
-          {/* Full Name */}
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-[#071B49]">
-              Full Name
-            </label>
+          <p className="mt-5 text-base leading-relaxed text-white/75">
+            Create your account to discover, organize
+            and manage your business leads.
+          </p>
 
-            <input
-              type="text"
-              placeholder="Enter your full name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={inputClass}
-            />
-          </div>
+          <div className="mt-10 space-y-5">
 
-          {/* Email */}
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-[#071B49]">
-              Email Address
-            </label>
+            {[
+              [Building2, "Discover business leads"],
+              [Database, "Organize your saved contacts"],
+              [FileSpreadsheet, "Export leads to CSV and Excel"],
+            ].map(([Icon, label]) => (
+              <div key={label} className="flex items-center gap-4">
 
-            <input
-              type="email"
-              placeholder="Enter your email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-            />
+                <div className="rounded-xl bg-white/10 p-3">
+                  <Icon size={21} />
+                </div>
+
+                <span className="text-sm font-medium text-white">
+                  {label}
+                </span>
+
+              </div>
+            ))}
+
           </div>
 
-          {/* Password */}
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-[#071B49]">
-              Password
-            </label>
+        </div>
 
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                placeholder="Minimum 6 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={`${inputClass} pr-20`}
-              />
+        <p className="text-sm text-white/60">
+          © 2026 Lead Finder
+        </p>
 
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-3 text-sm font-bold text-[#071B49] transition hover:text-blue-600"
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-          </div>
+      </section>
 
-          {/* Confirm Password */}
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-[#071B49]">
-              Confirm Password
-            </label>
+      {/* Registration Panel */}
+      <section className="flex min-w-0 items-center justify-center px-6 py-10 sm:px-12">
 
-            <input
-              type="password"
-              placeholder="Confirm your password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={inputClass}
-            />
-          </div>
+        <div className="w-full max-w-md">
 
-          {/* Register Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-[#071B49] py-3 font-bold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#123B7A] hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading ? "Creating Account..." : "Create Account →"}
-          </button>
-
-        </form>
-
-        {/* Login Link */}
-        <p className="mt-6 text-center text-sm text-gray-500">
-          Already have an account?{" "}
           <Link
             to="/login"
-            className="font-bold text-[#071B49] transition hover:text-blue-600 hover:underline"
+            className="mb-7 inline-flex items-center gap-2 text-sm font-medium text-[#071B49] hover:underline"
           >
-            Login
+            <ArrowLeft size={16} />
+            Back to Sign In
           </Link>
-        </p>
 
-        {/* Footer */}
-        <p className="mt-6 border-t border-blue-100 pt-4 text-center text-xs text-gray-400">
-          © 2026 Lead Finder. All rights reserved.
-        </p>
+          {/* Mobile Branding */}
+          <div className="mb-7 flex items-center gap-3 lg:hidden">
 
-      </div>
-    </div>
+            <div className="rounded-xl bg-[#071B49] p-3 text-white">
+              <Search size={23} />
+            </div>
+
+            <span className="text-xl font-bold text-[#071B49]">
+              Lead Finder
+            </span>
+
+          </div>
+
+          <h2 className="text-3xl font-semibold tracking-tight text-[#071B49]">
+            Create your account
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Get started with your business lead workspace.
+          </p>
+
+          <form
+            onSubmit={handleRegister}
+            className="mt-7 space-y-4"
+          >
+
+            {/* Name */}
+            <div>
+
+              <label htmlFor="register-name" className={labelClass}>
+                Full Name
+              </label>
+
+              <div className="relative">
+
+                <UserRound size={19} className={iconClass} />
+
+                <input
+                  id="register-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Enter your full name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  disabled={loading}
+                  className={inputClass}
+                />
+
+              </div>
+
+            </div>
+
+            {/* Email */}
+            <div>
+
+              <label htmlFor="register-email" className={labelClass}>
+                Email Address
+              </label>
+
+              <div className="relative">
+
+                <Mail size={19} className={iconClass} />
+
+                <input
+                  id="register-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Enter your email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  disabled={loading}
+                  className={inputClass}
+                />
+
+              </div>
+
+            </div>
+
+            {/* Password */}
+            <div>
+
+              <label htmlFor="register-password" className={labelClass}>
+                Password
+              </label>
+
+              <div className="relative">
+
+                <LockKeyhole size={19} className={iconClass} />
+
+                <input
+                  id="register-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Minimum 6 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  disabled={loading}
+                  className={`${inputClass} pr-12`}
+                />
+
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-4 top-3.5 text-slate-500 hover:text-[#071B49]"
+                >
+                  {showPassword
+                    ? <EyeOff size={19} />
+                    : <Eye size={19} />}
+                </button>
+
+              </div>
+
+            </div>
+
+            {/* Confirm Password */}
+            <div>
+
+              <label htmlFor="confirm-password" className={labelClass}>
+                Confirm Password
+              </label>
+
+              <div className="relative">
+
+                <LockKeyhole size={19} className={iconClass} />
+
+                <input
+                  id="confirm-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Confirm your password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  disabled={loading}
+                  className={inputClass}
+                />
+
+              </div>
+
+            </div>
+
+            {/* Error */}
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            {/* Register Button */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#071B49] py-3.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? "Creating Account..." : "Create Account"}
+
+              {!loading && <ArrowRight size={18} />}
+            </button>
+
+          </form>
+
+          <p className="mt-6 text-center text-sm text-slate-600">
+
+            Already have an account?{" "}
+
+            <Link
+              to="/login"
+              className="font-semibold text-[#071B49] hover:underline"
+            >
+              Sign In
+            </Link>
+
+          </p>
+
+        </div>
+
+      </section>
+
+    </main>
   );
 }
 

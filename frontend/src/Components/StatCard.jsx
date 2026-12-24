@@ -1,20 +1,45 @@
+import {
+  Building2,
+  Flame,
+  Globe2,
+  Target,
+  BarChart3,
+  MessageCircle,
+  Bot,
+} from "lucide-react";
 
-import React from "react";
+const icons = {
+  "Total Leads": Building2,
+  "Hot Leads": Flame,
+  "Countries": Globe2,
+  "Qualified Rate": Target,
+  "Total Businesses": Building2,
+  "Businesses with Published WhatsApp": MessageCircle,
+  "Chatbots Detected": Bot,
+};
 
-function StatCard({ title, value }) {
+export default function StatCard({ title, value }) {
+  const Icon = icons[title] || BarChart3;
+
   return (
-    <div className="bg-white border border-gray-200 border-t-4 border-t-[#071B49] rounded-xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-[#071B49]/30 hover:shadow-md">
 
-      <h3 className="text-sm font-semibold text-gray-600">
-        {title}
-      </h3>
+      <div className="flex items-start justify-between gap-3">
 
-      <h2 className="text-3xl font-bold text-[#071B49] mt-3">
+        <h3 className="text-sm font-medium leading-5 text-slate-600">
+          {title}
+        </h3>
+
+        <div className="shrink-0 rounded-xl bg-[#071B49]/5 p-2.5 text-[#071B49]">
+          <Icon size={20} aria-hidden="true" />
+        </div>
+
+      </div>
+
+      <p className="mt-3 break-words text-3xl font-semibold tracking-tight text-[#071B49]">
         {value}
-      </h2>
+      </p>
 
     </div>
   );
 }
-
-export default StatCard;

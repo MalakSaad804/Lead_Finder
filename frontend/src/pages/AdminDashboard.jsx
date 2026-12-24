@@ -1,14 +1,16 @@
-
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import backendApi from "../api/backendApi";
 import AdminUsage from "../Components/AdminUsage";
 import MarketManagement from "../Components/MarketManagement";
+import StatCard from "../Components/StatCard";
+
 import {
-  Users,
   ShieldCheck,
   RefreshCw,
   UserCheck,
   UserX,
+  Search,
+  Users,
 } from "lucide-react";
 
 function AdminDashboard() {
@@ -17,7 +19,9 @@ function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingUser, setUpdatingUser] = useState(null);
+  const [query, setQuery] = useState("");
 
+  // Fetch Users
   const fetchUsers = async () => {
     try {
       setLoading(true);
@@ -25,27 +29,37 @@ function AdminDashboard() {
 
       const token = sessionStorage.getItem("leadFinderToken");
 
+      if (!token) {
+        throw new Error("Please login again.");
+      }
+
       const response = await backendApi.get("/users/all", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
-      setUsers(response.data.users || []);
-      setTotalUsers(response.data.totalUsers || 0);
+      const records = response.data.users || [];
+
+      setUsers(records);
+      setTotalUsers(response.data.totalUsers ?? records.length);
+
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to load users. Please try again."
+        err.message ||
+        "Unable to load users."
       );
     } finally {
       setLoading(false);
     }
   };
 
+  // Update User Account Status
   const handleUserStatus = async (user) => {
-    const isActive = user.isActive === false;
+    if (updatingUser || user.role === "admin") return;
 
+    const isActive = user.isActive === false;
     const action = isActive ? "activate" : "deactivate";
 
     const confirmed = window.confirm(
@@ -60,6 +74,10 @@ function AdminDashboard() {
 
       const token = sessionStorage.getItem("leadFinderToken");
 
+      if (!token) {
+        throw new Error("Please login again.");
+      }
+
       await backendApi.patch(
         `/users/${user._id}/status`,
         { isActive },
@@ -71,10 +89,12 @@ function AdminDashboard() {
       );
 
       await fetchUsers();
+
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to update user status."
+        err.message ||
+        "Unable to update user status."
       );
     } finally {
       setUpdatingUser(null);
@@ -85,214 +105,328 @@ function AdminDashboard() {
     fetchUsers();
   }, []);
 
+  // Statistics
+  const adminCount = users.filter(
+    (user) => user.role === "admin"
+  ).length;
+
+  const normalUserCount = users.filter(
+    (user) => user.role === "user"
+  ).length;
+
+  const activeUserCount = users.filter(
+    (user) => user.isActive !== false
+  ).length;
+
+  // Search Registered Users
+  const filteredUsers = users.filter((user) => {
+    const search = query.trim().toLowerCase();
+
+    return [user.name, user.email, user.role].some(
+      (value) => String(value || "").toLowerCase().includes(search)
+    );
+  });
+
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-7xl space-y-6">
+
       {/* Header */}
-      <div className="flex justify-between items-center flex-wrap gap-4">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#071B49] p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
+
         <div>
-          <h1 className="text-3xl font-bold text-[#071B49]">
+
+          <div className="mb-3 flex items-center gap-2 text-sm text-white/80">
+            <ShieldCheck size={18} />
+            Administrator
+          </div>
+
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
             Admin Dashboard
           </h1>
 
-          <p className="text-gray-500 mt-2">
-            Welcome Admin! Manage your Lead Finder system.
+          <p className="mt-2 text-sm text-white/80">
+            Manage users, system usage and market settings.
           </p>
+
         </div>
 
         <button
+          type="button"
           onClick={fetchUsers}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-3 rounded-xl bg-[#071B49] text-white hover:bg-blue-900 transition disabled:opacity-60"
+          disabled={loading || Boolean(updatingUser)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-100 disabled:opacity-50"
         >
-          <RefreshCw size={18} />
+          <RefreshCw
+            size={18}
+            className={loading ? "animate-spin" : ""}
+          />
+
           Refresh
         </button>
+
       </div>
 
       {/* Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-center">
-            <div>
-              <p className="text-gray-500 text-sm">
-                Total Registered Users
-              </p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-              <h2 className="text-3xl font-bold text-[#071B49] mt-3">
-                {loading ? "..." : totalUsers}
-              </h2>
-            </div>
+        <StatCard
+          title="Registered Users"
+          value={loading || error ? "-" : totalUsers}
+        />
 
-            <div className="bg-blue-100 p-4 rounded-xl">
-              <Users className="text-blue-700" size={28} />
-            </div>
-          </div>
-        </div>
+        <StatCard
+          title="Admin Accounts"
+          value={loading || error ? "-" : adminCount}
+        />
 
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-center">
-            <div>
-              <p className="text-gray-500 text-sm">
-                Admin Accounts
-              </p>
+        <StatCard
+          title="Normal Users"
+          value={loading || error ? "-" : normalUserCount}
+        />
 
-              <h2 className="text-3xl font-bold text-purple-700 mt-3">
-                {loading
-                  ? "..."
-                  : users.filter((u) => u.role === "admin").length}
-              </h2>
-            </div>
+        <StatCard
+          title="Active Accounts"
+          value={loading || error ? "-" : activeUserCount}
+        />
 
-            <div className="bg-purple-100 p-4 rounded-xl">
-              <ShieldCheck className="text-purple-700" size={28} />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <p className="text-gray-500 text-sm">
-            Normal Users
-          </p>
-
-          <h2 className="text-3xl font-bold text-green-700 mt-3">
-            {loading
-              ? "..."
-              : users.filter((u) => u.role === "user").length}
-          </h2>
-        </div>
       </div>
 
       {/* Error Message */}
       {error && (
-        <div className="bg-red-100 text-red-700 p-4 rounded-xl">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
 
       {/* Users Table */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="p-6 border-b border-gray-100">
-          <h2 className="text-xl font-bold text-[#071B49]">
-            Registered Users
-          </h2>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-          <p className="text-sm text-gray-500 mt-1">
-            All users registered in Lead Finder
-          </p>
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 p-6 sm:flex-row sm:items-center">
+
+          <div>
+
+            <h2 className="text-xl font-semibold text-[#071B49]">
+              User Management
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              {filteredUsers.length} of {users.length} users shown
+            </p>
+
+          </div>
+
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+
+            <Search
+              size={18}
+              className="pointer-events-none absolute left-3 top-3 text-slate-400"
+            />
+
+            <input
+              type="search"
+              aria-label="Search registered users"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search users..."
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#071B49] focus:ring-2 focus:ring-[#071B49]/10"
+            />
+
+          </div>
+
         </div>
 
         {loading ? (
-          <p className="p-8 text-center text-gray-500">
-            Loading users...
-          </p>
-        ) : error ? (
-          <p className="p-8 text-center text-gray-500">
-            Users could not be loaded.
-          </p>
-        ) : users.length === 0 ? (
-          <p className="p-8 text-center text-gray-500">
-            No registered users found.
-          </p>
+
+          <div className="p-12 text-center text-sm text-slate-500">
+            Loading registered users...
+          </div>
+
+        ) : filteredUsers.length === 0 ? (
+
+          <div className="p-12 text-center">
+
+            <Users
+              size={40}
+              className="mx-auto mb-4 text-[#071B49]"
+            />
+
+            <h3 className="text-lg font-semibold text-[#071B49]">
+              {error && users.length === 0
+                ? "Unable to load users"
+                : query
+                ? "No matching users"
+                : "No registered users"}
+            </h3>
+
+          </div>
+
         ) : (
+
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-slate-50 text-gray-600 text-sm">
+
+            <table className="w-full min-w-[850px] text-left text-sm">
+
+              <thead className="border-b border-slate-200 bg-slate-50 text-[#071B49]">
+
                 <tr>
-                  <th className="p-4">Name</th>
-                  <th className="p-4">Email</th>
-                  <th className="p-4">Role</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4">Registered Date</th>
-                  <th className="p-4">Action</th>
+                  <th className="px-5 py-4 font-semibold">Name</th>
+                  <th className="px-5 py-4 font-semibold">Email</th>
+                  <th className="px-5 py-4 font-semibold">Role</th>
+                  <th className="px-5 py-4 font-semibold">Status</th>
+                  <th className="px-5 py-4 font-semibold">Registered Date</th>
+                  <th className="px-5 py-4 font-semibold">Action</th>
                 </tr>
+
               </thead>
 
-              <tbody>
-                {users.map((user) => {
+              <tbody className="divide-y divide-slate-100">
+
+                {filteredUsers.map((user) => {
                   const active = user.isActive !== false;
 
                   return (
                     <tr
                       key={user._id}
-                      className="border-t border-gray-100 hover:bg-slate-50"
+                      className="transition hover:bg-slate-50"
                     >
-                      <td className="p-4 font-semibold text-gray-800">
-                        {user.name}
+
+                      {/* User Name */}
+                      <td className="px-5 py-4">
+
+                        <div className="flex items-center gap-3">
+
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#071B49]/5 font-semibold text-[#071B49]">
+                            {(user.name || "U").charAt(0).toUpperCase()}
+                          </div>
+
+                          <span className="font-semibold text-[#071B49]">
+                            {user.name}
+                          </span>
+
+                        </div>
+
                       </td>
 
-                      <td className="p-4 text-gray-600">
+                      {/* Email */}
+                      <td className="px-5 py-4 text-slate-600">
                         {user.email}
                       </td>
 
-                      <td className="p-4">
+                      {/* Role */}
+                      <td className="px-5 py-4">
+
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold ${
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
                             user.role === "admin"
-                              ? "bg-purple-100 text-purple-700"
-                              : "bg-green-100 text-green-700"
+                              ? "bg-[#071B49] text-white"
+                              : "bg-slate-100 text-[#071B49]"
                           }`}
                         >
                           {user.role?.toUpperCase()}
                         </span>
+
                       </td>
 
-                      <td className="p-4">
+                      {/* Status */}
+                      <td className="px-5 py-4">
+
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold ${
+                          className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${
                             active
-                              ? "bg-green-100 text-green-700"
-                              : "bg-red-100 text-red-700"
+                              ? "bg-green-50 text-green-700"
+                              : "bg-red-50 text-red-700"
                           }`}
                         >
-                          {active ? "ACTIVE" : "INACTIVE"}
+
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              active ? "bg-green-500" : "bg-red-500"
+                            }`}
+                          />
+
+                          {active ? "Active" : "Inactive"}
+
                         </span>
+
                       </td>
 
-                      <td className="p-4 text-gray-600">
+                      {/* Date */}
+                      <td className="whitespace-nowrap px-5 py-4 text-slate-600">
+
                         {user.createdAt
-                          ? new Date(user.createdAt).toLocaleDateString()
+                          ? new Date(user.createdAt).toLocaleDateString(
+                              "en-GB",
+                              {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              }
+                            )
                           : "N/A"}
+
                       </td>
 
-                      <td className="p-4">
+                      {/* Account Action */}
+                      <td className="px-5 py-4">
+
                         {user.role === "admin" ? (
-                          <span className="text-gray-400 text-sm">
+
+                          <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
+                            <ShieldCheck size={16} />
                             Protected
                           </span>
+
                         ) : (
+
                           <button
+                            type="button"
                             onClick={() => handleUserStatus(user)}
-                            disabled={updatingUser === user._id}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-white transition disabled:opacity-50 ${
+                            disabled={Boolean(updatingUser) || loading}
+                            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
                               active
-                                ? "bg-red-600 hover:bg-red-700"
-                                : "bg-green-600 hover:bg-green-700"
+                                ? "border-red-200 text-red-700 hover:bg-red-50"
+                                : "border-green-200 text-green-700 hover:bg-green-50"
                             }`}
                           >
-                            {active ? (
-                              <UserX size={16} />
-                            ) : (
-                              <UserCheck size={16} />
-                            )}
+
+                            {active
+                              ? <UserX size={16} />
+                              : <UserCheck size={16} />}
 
                             {updatingUser === user._id
                               ? "Updating..."
                               : active
                               ? "Deactivate"
                               : "Activate"}
+
                           </button>
+
                         )}
+
                       </td>
+
                     </tr>
                   );
                 })}
+
               </tbody>
+
             </table>
+
           </div>
+
         )}
-      </div>
-      {/* Market Management */}
+
+      </section>
+
+      {/* System Usage */}
       <AdminUsage />
+
+      {/* Market Management */}
       <MarketManagement />
 
     </div>
@@ -300,4 +434,3 @@ function AdminDashboard() {
 }
 
 export default AdminDashboard;
-

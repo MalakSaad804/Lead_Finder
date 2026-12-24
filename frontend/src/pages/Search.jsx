@@ -1,4 +1,6 @@
-﻿import LeadCountSelector from "../Components/LeadCountSelector";
+import StatCard from "../Components/StatCard";
+import { Search as SearchIcon, SlidersHorizontal, RotateCcw } from "lucide-react";
+import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
 import ManualWebsiteInspection from "../Components/ManualWebsiteInspection";
 import BusinessContactMap from "../Components/BusinessContactMap";
@@ -832,19 +834,19 @@ function Search() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+    <div className="min-w-0">
 
       <div className="mx-auto max-w-7xl">
 
         {/* Page Heading */}
-        <div className="mb-8">
+        <div className="mb-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
 
-          <h1 className="text-3xl font-bold text-[#071B49]">
+          <h1 className="text-3xl font-semibold tracking-tight text-[#071B49]">
             Search Leads
           </h1>
 
           <p className="mt-2 text-gray-600">
-            {freeMode ? "Automatically discover businesses, inspect websites and view locations using Google Maps." : "Find businesses using Google Places API."}
+            {freeMode ? "Discover businesses, published WhatsApp contacts and website chat widgets." : "Find businesses using Google Places API."}
           </p>
 
         </div>
@@ -876,15 +878,15 @@ function Search() {
         )}
 
         {/* Search Filters */}
-        <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm md:p-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-          <h2 className="mb-6 text-xl font-bold text-[#071B49]">
-            Search Filters
+          <h2 className="mb-6 flex items-center gap-2 text-lg font-semibold text-[#071B49]">
+            <SlidersHorizontal size={20} /> Search Filters
           </h2>
 
           <form onSubmit={handleSubmit}>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
 
               {/* Country Dropdown */}
               <CustomDropdown
@@ -957,16 +959,16 @@ function Search() {
               </p>
             )}
 
-            <div className="mt-6 space-y-3">
+            <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
               <label className="flex items-center gap-3 font-semibold text-[#071B49]">
-                <input type="checkbox" checked={freeMode}
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#071B49]" checked={freeMode}
                   disabled={freeBusy || loading || jobRunning || jobLoading || !!savingLeadId}
                   onChange={e => { setFreeMode(e.target.checked); clearSearchResults(); setSearched(false); setError(""); }} />
                 Automatic Business Search (No Billing)
               </label>
               {freeMode && <div>
-                <label className="block text-sm">Websites to inspect (one city)</label>
-                <select value={freeLimit} disabled={loading || freeBusy} onChange={e => setFreeLimit(Number(e.target.value))} className="mt-2 rounded-lg border p-2">
+                <label className="block text-sm">Maximum websites to inspect</label>
+                <select value={freeLimit} disabled={loading || freeBusy} onChange={e => setFreeLimit(Number(e.target.value))} className="mt-2 min-w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#071B49] focus:outline-none">
                   {[1, 3, 5, 10, 20, 30, 50].map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
                 <p className="mt-2 text-sm">Automatically discovers businesses using web search, Wikidata and local records. Website inspection may take several minutes.</p>
@@ -1020,7 +1022,7 @@ function Search() {
                   ].map(([name, label, unavailable]) => (
                     <label
                       key={name}
-                      className="flex items-center gap-3 rounded-lg border border-[#071B49] p-3 text-sm text-black"
+                      className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-sm text-slate-700"
                     >
                       <input
                         type="checkbox"
@@ -1067,7 +1069,7 @@ function Search() {
             {automaticSearch && error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
 
             {/* Search Buttons */}
-            <div className="mt-8 flex flex-wrap gap-4">
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
 
               <button
                 type="submit"
@@ -1080,8 +1082,9 @@ function Search() {
                   citiesLoading ||
                   !!citiesError
                 }
-                className="rounded-lg bg-[#071B49] px-7 py-3 font-semibold text-white transition hover:bg-[#123B7A] disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#071B49] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
               >
+                <SearchIcon size={18} />
                 {loading
                   ? "Searching..."
                   : "Search Leads"}
@@ -1093,9 +1096,9 @@ function Search() {
                 disabled={
                   freeBusy || jobRunning || jobLoading || loading || !!savingLeadId
                 }
-                className="rounded-lg border border-[#071B49] bg-white px-7 py-3 font-semibold text-[#071B49] hover:bg-blue-50 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#071B49] hover:bg-slate-50 disabled:opacity-50"
               >
-                Reset Filters
+                <RotateCcw size={16} /> Reset Filters
               </button>
 
             </div>
@@ -1149,13 +1152,13 @@ function Search() {
 
         {/* Google Places Results */}
                 {freeMode && freeSearch.job && (
-          <section className="mt-6 space-y-4 rounded-xl border border-[#071B49] bg-white p-6">
+          <section className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
 
             <h2 className="text-xl font-bold text-[#071B49]">
               Automatic Search Progress
             </h2>
 
-            <p className="font-semibold capitalize">
+            <p className="inline-flex rounded-full bg-[#071B49]/5 px-3 py-1 text-sm font-semibold capitalize text-[#071B49]">
               Status: {freeSearch.job.status}
             </p>
 
@@ -1164,7 +1167,7 @@ function Search() {
               aria-valuenow={freeSearch.job.progress || 0}
               aria-valuemin={0}
               aria-valuemax={100}
-              className="h-4 overflow-hidden rounded-full border border-[#071B49]"
+              className="h-2 overflow-hidden rounded-full bg-slate-200"
             >
               <div
                 className="h-full bg-[#071B49] transition-all duration-500"
@@ -1187,7 +1190,7 @@ function Search() {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="rounded-lg border border-[#071B49] p-4"
+                  className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/60 p-4"
                 >
                   <p className="text-sm">{label}</p>
                   <p className="mt-2 text-2xl font-bold text-[#071B49]">
@@ -1272,39 +1275,24 @@ function Search() {
 
     {!loading && !error && (
       <>
-        {/* Statistics */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
 
-          <div className="rounded-xl border border-[#071B49] bg-white p-5">
-            <p className="font-semibold text-[#071B49]">
-              Total Businesses
-            </p>
-            <p className="mt-2 text-3xl font-bold text-[#071B49]">
-              {leads.length}
-            </p>
-          </div>
 
-          <div className="rounded-xl border border-[#071B49] bg-white p-5">
-            <p className="font-semibold text-[#071B49]">
-              Businesses with Published WhatsApp
-            </p>
-            <p className="mt-2 text-3xl font-bold text-[#071B49]">
-              {leads.filter(
-                lead => lead.whatsappFound === true
-              ).length}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
-          <div className="rounded-xl border border-[#071B49] bg-white p-5">
-            <p className="font-semibold text-[#071B49]">
-              Chatbots Detected
-            </p>
-            <p className="mt-2 text-3xl font-bold text-[#071B49]">
-              {leads.filter(
-                lead => lead.chatbotFound === true
-              ).length}
-            </p>
-          </div>
+          <StatCard
+            title="Total Businesses"
+            value={leads.length}
+          />
+
+          <StatCard
+            title="Businesses with Published WhatsApp"
+            value={leads.filter(lead => lead.whatsappFound === true).length}
+          />
+
+          <StatCard
+            title="Chatbots Detected"
+            value={leads.filter(lead => lead.chatbotFound === true).length}
+          />
 
         </div>
 
@@ -1325,7 +1313,7 @@ function Search() {
         )}
 
         {/* Business Cards */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
 
           {leads.map((place, index) => {
 
@@ -1356,7 +1344,7 @@ function Search() {
             return (
               <article
                 key={leadKey}
-                className="space-y-4 rounded-xl border border-[#071B49] bg-white p-5 shadow-sm"
+                className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
               >
 
                 <div>
@@ -1370,7 +1358,7 @@ function Search() {
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-[#071B49] p-3 text-sm text-black">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-sm text-slate-700">
                   <p className="font-semibold text-[#071B49]">
                     {business.locationEvidenceStatus === "city_evidence_found"
                       ? "City matched in published address"
@@ -1409,7 +1397,7 @@ function Search() {
                 />
 
                 {/* Secure Free Search Add Lead */}
-                <div className="mt-5 border-t border-[#071B49] pt-4">
+                <div className="mt-4 border-t border-slate-200 pt-4">
 
                   {business.source === "Manual" ? (
                     <p className="font-semibold text-[#071B49]">
@@ -1510,7 +1498,7 @@ function Search() {
             {!loading && !error && (
               <>
 
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
 
                   {leads.map((place, index) => {
                     const websiteLink =
@@ -1528,7 +1516,7 @@ function Search() {
                     return (
                       <div
                         key={leadKey}
-                        className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm transition hover:shadow-md"
+                        className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md"
                       >
 
                         {/* Business Name */}
@@ -1633,6 +1621,7 @@ function Search() {
 
                           <BusinessContactMap
                             place={place}
+                            showName={false}
                             websiteLink={websiteLink}
                             evidence={Object.hasOwn(contactEvidence, leadKey) ? contactEvidence[leadKey] : null}
                             onInspect={place.googlePlaceId || place.id ? () => {
