@@ -147,6 +147,30 @@ const CITY_ALIAS_GROUPS = [
 // ========================================
 
 const NICHE_TERMS = {
+  "clinics": [
+    "clinic",
+    "medical center",
+    "clinics",
+    "medical centre",
+    "dental clinic",
+    "dental clinics",
+    "health center",
+    "health centre",
+    "عيادة",
+    "عيادات"
+],
+  "b2b agencies": [
+    "digital marketing agency",
+    "web development agency",
+    "branding agency",
+    "business consulting agency"
+],
+  "saas": [
+    "SaaS",
+    "software as a service",
+    "cloud software",
+    "B2B software"
+],
   "real estate": [
     "real estate agency",
     "real estate company",
@@ -427,12 +451,12 @@ function buildSearchQueries({
   const aliases = getCityAliases(city);
   const terms = getNicheTerms(niche);
 
-  const primaryCity = aliases[1] || city;
+  const primaryCity = aliases[0] || city;
   const primaryNiche = terms[0] || niche;
   const secondaryNiche = terms[1] || niche;
 
   return [
-    `${primaryNiche} in ${primaryCity}, ${country} official company website contact -directory -listing`,
+    `${primaryNiche} in ${primaryCity}, ${country} official website contact -directory -listing`,
 
     `${secondaryNiche} ${primaryCity} ${country} official business website contact WhatsApp -directory -listing`,
   ];
