@@ -69,6 +69,8 @@ const startFreeSearch = async (req, res) => {
       city,
       niche,
       requestedLeads,
+      preferWhatsApp,
+      locationMode = "exact",
       limit: legacyLimit,
     } = req.body || {};
 
@@ -104,6 +106,13 @@ const startFreeSearch = async (req, res) => {
       });
     }
 
+    if (!["exact","nearby","smart"].includes(locationMode)) {
+      return res.status(400).json({
+        success:false,
+        message:"Invalid search coverage for this country."
+      });
+    }
+
     const existingJob = await FreeSearchJob.findOne({
       user: userId,
       status: { $in: activeStatuses },
@@ -124,6 +133,8 @@ const startFreeSearch = async (req, res) => {
       city: city.trim(),
       niche: niche.trim(),
       requestedLeads: limit,
+      preferWhatsApp: preferWhatsApp === true,
+      locationMode,
       status: "pending",
     });
 

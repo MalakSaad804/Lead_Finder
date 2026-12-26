@@ -1,7 +1,7 @@
-import LeadFinderSearch from "./Search";
-import { Users, Flame, MessageCircle, Globe2, Upload, Download, Plus } from "lucide-react";
+﻿import LeadFinderSearch from "./Search";
+import { Users, Flame, MessageCircle, Globe2, Upload, Download, Plus, Mail, Globe, RefreshCw, Search, ArrowUpRight, CalendarDays, ChartPie, ChartNoAxesColumnIncreasing, History } from "lucide-react";
 import * as XLSX from "xlsx";
-import { getBusinessFields } from "../Components/DashboardResults";
+import { getBusinessFields, safeWebsite } from "../Components/DashboardResults";
 import { useNavigate } from "react-router-dom";
 
 import React, { useEffect, useState } from "react";
@@ -275,11 +275,51 @@ function Dashboard() {
   const [exporting,setExporting] = useState(false);
   const [importRows,setImportRows] = useState(null);
 
+  const loaded = recentLeads.map(lead => ({
+    lead, contacts: getBusinessFields(lead)
+  }));
+
+  const countWith = test => loaded.filter(test).length;
+  const percent = count => loaded.length
+    ? Math.round(count * 100 / loaded.length)
+    : null;
+
+  const statsReady = isAuthenticated &&
+    !dashboardLoading && !dashboardError;
+
+  const whatsappCount = countWith(
+    ({contacts}) => contacts.whatsappNumbers.length > 0
+  );
+
+  const emailCount = countWith(
+    ({contacts}) => contacts.emails.length > 0
+  );
+
+  const websiteCount = countWith(
+    ({lead}) => Boolean(safeWebsite(lead.website))
+  );
+
+  const countryCount = new Set(
+    recentLeads.map(l =>
+      String(l.country || "").trim().toLowerCase()
+    ).filter(Boolean)
+  ).size;
+
   const stats = [
-    { title:"Saved leads", value:dashboardData.totalLeads, icon:Users, color:"navy" },
-    { title:"Hot leads", value:dashboardData.hotLeads, icon:Flame, color:"red" },
-    { title:"With WhatsApp", value:recentLeads.filter(l => getBusinessFields(l).whatsappNumbers.length > 0).length, icon:MessageCircle, color:"green" },
-    { title:"Countries", value:new Set(recentLeads.map(l=>String(l.country || "").trim().toLowerCase()).filter(Boolean)).size, icon:Globe2, color:"navy" },
+    {title:"Saved leads", value:dashboardData.totalLeads, icon:Users, color:"navy"},
+    {title:"Hot leads", value:dashboardData.hotLeads, icon:Flame, color:"red"},
+    {title:"With WhatsApp", value:whatsappCount, icon:MessageCircle, color:"green", coverage:percent(whatsappCount)},
+    {title:"With email", value:emailCount, icon:Mail, color:"navy", coverage:percent(emailCount)},
+    {title:"With website", value:websiteCount, icon:Globe, color:"navy", coverage:percent(websiteCount)},
+    {title:"Countries", value:countryCount, icon:Globe2, color:"navy"}
+  ];
+
+  const quickLinks = [
+    {title:"My Leads", path:"/leads", icon:Users},
+    {title:"Lead Scoring", path:"/scoring", icon:ChartNoAxesColumnIncreasing},
+    {title:"Follow-ups", path:"/follow-ups", icon:CalendarDays},
+    {title:"Analytics", path:"/analytics", icon:ChartPie},
+    {title:"Export History", path:"/history", icon:History}
   ];
   const openManual = () => {
     if (!isAuthenticated) return navigate("/login");
@@ -294,7 +334,7 @@ function Dashboard() {
       if (file.size > 5*1024*1024) throw new Error("File must be smaller than 5 MB.");
       const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:"", raw:false});
-      if (!rows.length || rows.length > 50) throw new Error("Select a file containing 1–50 businesses.");
+      if (!rows.length || rows.length > 50) throw new Error("Select a file containing 1â€“50 businesses.");
       const normalized = rows.map(row => {
         const r = Object.fromEntries(Object.entries(row).map(([k,v])=>[k.trim().toLowerCase(),String(v ?? "").trim()]));
         return {name:r.name || r["business name"] || r["company name"] || "", country:r.country || "", city:r.city || "", niche:r.niche || r.industry || r["business niche"] || ""};
@@ -349,20 +389,80 @@ function Dashboard() {
       <div className="lf-welcome">
         <div><h1>Welcome, {user?.name?.split(" ")[0] || "Guest"}</h1></div>
         <div className="lf-toolbar">
+          {isAuthenticated && (
+            <button
+              className="lf-btn lf-outline"
+              type="button"
+              onClick={()=>fetchDashboardData()}
+              disabled={dashboardLoading}
+            >
+              <RefreshCw size={17}/> Refresh
+            </button>
+          )}
           {isAuthenticated && <label className="lf-btn lf-outline lf-import"><Upload size={17}/> Import<input type="file" accept=".csv,.xlsx,.xls" onChange={selectImport} disabled={importing} /></label>}
-          <button className="lf-btn lf-outline" type="button" onClick={exportCsv} disabled={exporting}><Download size={17}/> {exporting?"Exporting…":"Export CSV"}</button>
+          <button className="lf-btn lf-outline" type="button" onClick={exportCsv} disabled={exporting}><Download size={17}/> {exporting?"Exportingâ€¦":"Export CSV"}</button>
           <button className="lf-btn lf-primary" type="button" onClick={openManual}><Plus size={18}/> Add lead</button>
         </div>
       </div>
       {notice && <p className="lf-notice" role="status">{notice}</p>}
       {dashboardError && isAuthenticated && <p role="alert" className="lf-error">{dashboardError} <button onClick={()=>fetchDashboardData()} type="button" className="lf-btn lf-outline">Retry</button></p>}
-      <div className="lf-metrics">
-        {stats.map(({title,value,icon:Icon,color})=><div className="lf-metric" key={title}><span className={"lf-metric-icon lf-icon-"+color}><Icon size={24}/></span><div><p>{title}</p><strong>{!isAuthenticated || dashboardError || dashboardLoading ? "—" : value}</strong></div></div>)}
+      <div className="lf-metrics lf-overview-metrics">
+        {stats.map(({title,value,icon:Icon,color,coverage}) => (
+          <div className="lf-metric" key={title}>
+            <div className="lf-metric-top">
+              <span className={"lf-metric-icon lf-icon-"+color}>
+                <Icon size={20}/>
+              </span>
+              <p>{title}</p>
+            </div>
+
+            <strong>{statsReady ? value : "—"}</strong>
+
+            {statsReady && coverage != null && (
+              <div className="lf-coverage"
+                title="Share of loaded saved leads">
+                <div className="lf-coverage-track"
+                  role="progressbar"
+                  aria-label={title+" coverage"}
+                  aria-valuenow={coverage}
+                  aria-valuemin={0}
+                  aria-valuemax={100}>
+                  <span style={{width:coverage+"%"}}/>
+                </div>
+                <small>{coverage}%</small>
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-      {isAuthenticated ? <LeadFinderSearch onLeadSaved={()=>fetchDashboardData()}/> : <div className="lf-panel lf-empty"><strong>Sign in to discover businesses</strong><button onClick={()=>navigate("/login")} className="lf-btn lf-primary">Sign in</button></div>}
+
+      {isAuthenticated && (
+        <nav className="lf-dashboard-shortcuts"
+          aria-label="Workspace shortcuts">
+
+          <button className="lf-shortcut lf-discover-shortcut"
+            type="button"
+            onClick={()=>document.getElementById("lf-find-businesses")?.scrollIntoView({block:"start"})}>
+            <Search size={17}/> Find businesses
+          </button>
+
+          {quickLinks.map(({title,path,icon:Icon}) => (
+            <button className="lf-shortcut"
+              key={path}
+              type="button"
+              onClick={()=>navigate(path)}>
+              <Icon size={17}/>
+              {title}
+              <ArrowUpRight size={12}/>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {isAuthenticated ? <div id="lf-find-businesses"><LeadFinderSearch onLeadSaved={()=>fetchDashboardData()}/></div> : <div className="lf-panel lf-empty"><strong>Sign in to discover businesses</strong><button onClick={()=>navigate("/login")} className="lf-btn lf-primary">Sign in</button></div>}
       <ReusableModal isOpen={!!importRows} onClose={()=>!importing && setImportRows(null)} title="Import businesses">
         <p className="lf-muted">Ready to import {importRows?.length || 0} businesses as manual leads. Required columns: Name, Country, City, Niche. Duplicate checks are performed by the backend.</p>
-        <button className="lf-btn lf-primary mt-4" type="button" disabled={importing} onClick={importConfirmed}>{importing?"Importing…":"Confirm import"}</button>
+        <button className="lf-btn lf-primary mt-4" type="button" disabled={importing} onClick={importConfirmed}>{importing?"Importingâ€¦":"Confirm import"}</button>
       </ReusableModal>
       {/* Add Manual Lead Modal */}
       <ReusableModal
@@ -500,3 +600,4 @@ function Dashboard() {
 }
 
 export default Dashboard;
+

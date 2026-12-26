@@ -94,7 +94,7 @@ async function fetchRaw(input, { timeoutMs, robots = false }) {
 function createInspector(fetch = fetchRaw, options = {}) {
   const clock = options.clock || Date.now;
   const sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
-  return async function inspectWebsite(websiteUrl, shouldContinue = async () => true) {
+  return async function inspectWebsite(websiteUrl, shouldContinue = async () => true, countryCode) {
     let input, host;
     const pages = [];
     const skipped = [];
@@ -135,7 +135,7 @@ function createInspector(fetch = fetchRaw, options = {}) {
         for (let i = 0; [301, 302, 303, 307, 308].includes(response.status); i++) {
           if (i >= MAX_REDIRECTS || !response.headers?.location) throw new Error("Robots policy redirect unavailable.");
           const next = safeUrl(new URL(response.headers.location, url).href);
-          if (new URL(next).origin !== origin) throw new Error("Cross-origin robots redirect refused.");
+          if (!allowedRedirect(url,next)) throw new Error("Cross-domain or insecure robots redirect refused.");
           url = next;
           response = await request(next, true);
         }
@@ -165,7 +165,7 @@ function createInspector(fetch = fetchRaw, options = {}) {
           if (response.status < 200 || response.status >= 300) throw new Error("Website page unavailable.");
           const directives = String(response.headers?.["x-robots-tag"] || "");
           if (/\b(?:noindex|nosnippet|none)\b/i.test(directives)) throw new Error("Page opts out of inspection.");
-          const report = analyzePage(response.body, url);
+          const report = analyzePage(response.body, url, countryCode);
           if (report.optedOut) throw new Error("Page opts out of inspection.");
           return { ...report, url, publicContacts: publicContacts.extract(response.body, url) };
         }

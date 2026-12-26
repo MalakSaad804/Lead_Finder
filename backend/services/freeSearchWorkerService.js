@@ -16,6 +16,7 @@ const {
 // WORKER CONFIGURATION
 // ========================================
 
+const { nearbyCities, countryInfo } = require("./nearbyCityService");
 const CONCURRENCY = 2;
 const POLL_INTERVAL = 3000;
 const HEARTBEAT_INTERVAL = 10000;
@@ -324,7 +325,7 @@ const saveBusinessResult = async (
         name: result.name,
 
         country: job.country,
-        city: job.city,
+        city: business.city || job.city,
         niche: job.niche,
 
         source: result.source,
@@ -533,32 +534,41 @@ const processJob = async (job) => {
 
     if (!(await isJobActive(job))) return;
 
-    // Discover businesses using free sources
-    const discovery =
+    // Discover businesses for one city at a time.
+    const mode = countryInfo(job.country) ? (job.locationMode || "exact") : "exact";
+    const budget = Math.min(50, Math.max(1, Number(job.requestedLeads) || 10));
+    const searchedCities = [];
+    const acceptedDomains = new Set();
+    const attempted = new Set();
+    const domain = b => { try { return new URL(b.website).hostname.toLowerCase().replace(/^www\./,""); } catch { return ""; } };
+    let discoveryPartial = false;
+    let total = 0;
+    let coverageNote = "";
+    const discoveryWarnings = [];
+    async function discoverCity(city, count, maxSearchRequests=2) {
+      if (!(await isJobActive(job))) return null;
+      searchedCities.push(city);
+      await updateJob(job,{searchedCities:[...searchedCities],coverageNote:"Searching "+city});
+      const discovery =
       await discoverFreeSearchBusinesses({
         country: job.country,
-        city: job.city,
+        city,
         niche: job.niche,
         userId: job.user,
-        limit: job.requestedLeads,
+        limit: count,
+        maxSearchRequests,
+        preferWhatsApp: job.preferWhatsApp === true,
       });
 
     if (!(await isJobActive(job))) return;
 
-    if (!discovery.success) {
-      throw new Error(
-        discovery.message ||
-        "Business discovery failed."
-      );
+      discoveryPartial ||= discovery.partial || !discovery.success;
+      if (discovery.webWarning) discoveryWarnings.push(discovery.webWarning);
+      console.log("[Search City Coverage]",{city,candidates:discovery.businesses?.length||0,webCandidates:discovery.webBusinesses||0,requested:count});
+      if (!discovery.success && mode === "exact") throw new Error(discovery.message || "Business discovery failed.");
+      return (Array.isArray(discovery.businesses) ? discovery.businesses : [])
+        .map(b=>({...b,city,country:job.country}));
     }
-
-    const businesses = Array.isArray(
-      discovery.businesses
-    )
-      ? discovery.businesses
-      : [];
-
-    const total = businesses.length;
 
     let inspected = 0;
     let accepted = 0;
@@ -576,7 +586,7 @@ const processJob = async (job) => {
 
     const discoveryUpdate = await updateJob(job, {
       totalBusinesses: 0,
-      progress: total ? 5 : 100,
+      progress: 5,
     });
 
     if (!discoveryUpdate.matchedCount) return;
@@ -594,14 +604,7 @@ const processJob = async (job) => {
             chatbotLeads,
             failedInspections,
 
-            progress: total
-              ? Math.min(
-                  99,
-                  Math.round(
-                    5 + (inspected / total) * 95
-                  )
-                )
-              : 100,
+            progress: Math.min(99,Math.round(5+(inspected/budget)*94)),
 
             lastHeartbeatAt: new Date(),
           },
@@ -609,12 +612,16 @@ const processJob = async (job) => {
       );
     };
 
-    // Inspect websites in small batches
-    for (
-      let index = 0;
-      index < total;
-      index += CONCURRENCY
-    ) {
+    async function inspectStage(input, cap) {
+      const businesses = input.filter(b=>{
+        const host=domain(b);
+        const key=host+"|"+b.city;
+        return host && !acceptedDomains.has(host) && !attempted.has(key);
+      }).slice(0,Math.min(cap,budget-inspected));
+
+      total += businesses.length;
+      for (const b of businesses) attempted.add(domain(b)+"|"+b.city);
+      for (let index=0;index<businesses.length;index+=CONCURRENCY) {
       if (!(await isJobActive(job))) return;
 
       const batch = businesses.slice(
@@ -721,6 +728,7 @@ const processJob = async (job) => {
 
         inspected += 1;
         accepted += 1;
+        acceptedDomains.add(domain(business));
 
         if (validation.addressMatched) {
           addressMatched += 1;
@@ -770,17 +778,71 @@ const processJob = async (job) => {
       }
     }
 
+    return true;
+    }
+
+    const exact = await discoverCity(job.city,budget);
+
+    if (!exact || !(await isJobActive(job))) return;
+
+    const first = mode === "exact"
+      ? budget
+      : Math.max(1,Math.ceil(budget/2));
+
+    if (!(await inspectStage(exact,first))) return;
+
+    const goal = Math.min(3,budget);
+
+    const insufficient = job.preferWhatsApp
+      ? whatsappLeads < goal
+      : accepted < goal;
+
+    if (mode !== "exact" && inspected < budget &&
+        (mode === "nearby" || insufficient)) {
+
+      if (!(await isJobActive(job))) return;
+
+      await updateJob(job,{
+        coverageNote:"Resolving nearby cities..."
+      });
+
+      const nearby = await nearbyCities(job.country,job.city);
+      coverageNote = nearby.note;
+
+      if (!(await isJobActive(job))) return;
+
+      for (let i=0;i<nearby.cities.length && inspected<budget;i++) {
+
+        if (!(await isJobActive(job))) return;
+
+        const count = Math.max(
+          1,
+          Math.ceil((budget-inspected)/(nearby.cities.length-i))
+        );
+
+        const candidates = await discoverCity(nearby.cities[i],count,2);
+
+        if (!candidates || !(await isJobActive(job))) return;
+        if (!(await inspectStage(candidates,count))) return;
+      }
+    }
+
+    if (inspected<budget && !(await inspectStage(exact,budget-inspected))) return;
+    if (!(await isJobActive(job))) return;
+
     // Mark search as partial when some
     // candidates could not be accepted
     const finalStatus =
       incompleteInspections > 0 ||
-      discovery.partial ||
+      discoveryPartial ||
       rejected > 0
         ? "partial"
         : "completed";
 
     const completed = await updateJob(job, {
       status: finalStatus,
+      coverageNote: [coverageNote,...new Set(discoveryWarnings),inspected<budget ? "Available candidate inspections: "+inspected+" of "+budget+" maximum." : ""].filter(Boolean).join(" "),
+      searchedCities,
 
       progress: 100,
 

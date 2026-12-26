@@ -89,6 +89,7 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "http://localhost:5175",
+  "http://localhost:5176",
   "https://lead-finder-project-nu.vercel.app",
   "https://lead-finder-frontend-ebon.vercel.app",
 ];

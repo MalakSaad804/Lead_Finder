@@ -28,6 +28,10 @@ const CONCURRENCY = 2;
 // ========================================
 
 const BLOCKED_DOMAINS = [
+  "cylex-uk.co.uk",
+  "find-open.co.uk",
+  "findopen.co.uk",
+  "register-of-charities.charitycommission.gov.uk",
   "dubizzle.qa",
   "dubizzle.com",
   "olx.com",
@@ -95,6 +99,8 @@ const BLOCKED_DOMAINS = [
 ];
 
 const BLOCKED_TITLE_PATTERNS = [
+  /\b(?:senior lecturer|job openings?|job vacancies|findopen|cylex local search|charity information for)\b/i,
+  /\s[-\u2013\u2014]\s*job\s+/i,
   /\btop\s+\d+\b/i,
   /\bbest\s+\d+\b/i,
   /\blist\s+of\b/i,
@@ -171,7 +177,7 @@ const CITY_ALIAS_GROUPS = [
   ["London"],
   ["Manchester"],
   ["Birmingham"],
-  ["New York", "New York City"],
+  ["New York", "New York City", "NYC"],
   ["Los Angeles"],
   ["Chicago"],
   ["Toronto"],
@@ -181,6 +187,27 @@ const CITY_ALIAS_GROUPS = [
   ["Istanbul", "İstanbul"],
   ["Ankara"],
   ["Kabul", "کابل"],
+  ["Munich", "München"],
+  ["Cologne", "Köln"],
+  ["Zurich", "Zürich"],
+  ["Geneva", "Genève"],
+  ["Vienna", "Wien"],
+  ["Prague", "Praha"],
+  ["Rome", "Roma"],
+  ["Florence", "Firenze"],
+  ["Milan", "Milano"],
+  ["Lisbon", "Lisboa"],
+  ["Brussels", "Bruxelles", "Brussel"],
+  ["Warsaw", "Warszawa"],
+  ["Athens", "Αθήνα"],
+  ["Tokyo", "東京"],
+  ["Osaka", "大阪"],
+  ["Seoul", "서울"],
+  ["Beijing", "北京"],
+  ["Shanghai", "上海"],
+  ["Bangkok", "กรุงเทพมหานคร"],
+  ["Cairo", "القاهرة"],
+
 ];
 
 // ========================================
@@ -235,9 +262,12 @@ const normalizeText = (value) =>
   String(value || "")
     .normalize("NFKC")
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
     .replace(/[\u064B-\u065F\u0670]/gu, "")
     .replace(/[\u0623\u0625\u0622]/gu, "\u0627")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -247,6 +277,10 @@ const containsPhrase = (text, phrase) => {
 
   if (!cleanText || !cleanPhrase) {
     return false;
+  }
+
+  if (/[\p{Script=Han}\p{Script=Thai}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cleanPhrase)) {
+    return cleanText.includes(cleanPhrase);
   }
 
   return ` ${cleanText} `.includes(
@@ -337,6 +371,8 @@ const isArticlePage = (website) => {
 
     return (
       BLOCKED_PATH_PATTERN.test(path) ||
+      /(?:^|\/)(?:find-an-accountant|business-report-details|charity-search)(?:\/|$)/i.test(path) ||
+      /(?:^|\/)charities\/\d+(?:\/|$)/i.test(path) ||
       /(?:^|\/)(?:company|companies|business|businesses|listing|listings|profile|profiles)\/\d+(?:\/|$)/i.test(
         path
       ) ||
@@ -1041,9 +1077,13 @@ const getPublishedWhatsAppContacts = (
       return;
     }
 
+    const market = getCountryCode(business.country);
+    const publishedInternational = ["US", "GB"].includes(market) &&
+      ["published_link", "published_text"].includes(item.source) &&
+      /^\+[1-9]\d{7,14}$/.test(String(item.number || ""));
     const number = normalizeBusinessPhone(
       item.number,
-      business.country
+      publishedInternational ? "" : business.country
     );
 
     const pageUrl = getEvidenceUrl(item);
@@ -1214,7 +1254,7 @@ const inspectBusiness = async (business) => {
     );
 
     const inspection = await inspectWebsite(
-      business.website
+      business.website, undefined, getCountryCode(business.country)
     );
 
     if (
@@ -1233,6 +1273,13 @@ const inspectBusiness = async (business) => {
 
     const finalWebsite =
       inspection.url || business.website;
+    console.log("[WhatsApp Inspection]", {
+      website: finalWebsite,
+      country: business.country,
+      publishedContacts: inspection.whatsappContacts?.length || 0,
+      pages: inspection.pagesInspected?.length || 0,
+      complete: inspection.inspectionComplete === true,
+    });
 
     // Revalidate the final website after redirects.
     const finalValidation = validateCandidate({
@@ -1335,6 +1382,10 @@ const inspectBusiness = async (business) => {
         finalWebsite
       );
 
+    console.log("[WhatsApp Validated]", {
+      website: finalWebsite,
+      retained: whatsappContacts.length,
+    });
     const primaryWhatsApp =
       whatsappContacts[0] || null;
 

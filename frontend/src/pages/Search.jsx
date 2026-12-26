@@ -10,10 +10,11 @@ import useFreeSearchJob from "../hooks/useFreeSearchJob";
 
 import MultiCityDropdown from "../Components/MultiCityDropdown";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import useSearch from "../hooks/useSearch";
 import useMarkets from "../hooks/useMarkets";
 import useCities from "../hooks/useCities";
+import { getWorldwideMarkets, useWorldwideCities, WORLDWIDE_NICHES } from "../hooks/useWorldwideDiscovery";
 import backendApi from "../api/backendApi";
 
 const DEFAULT_LIMIT = 20;
@@ -22,18 +23,18 @@ const FREE_LIMITS = [1,3,5,10,20,30,50];
 const DEFAULT_RESULT_FILTERS = {
   whatsapp: false, websiteRequired: false, withoutWebsite: false,
   withoutChatbot: false, manualWhatsApp: false, hideExported: false,
-  address: false, email: false,
+  address: false, email: "",
 };
 
 const RESULT_FILTER_OPTIONS = [
-  ["whatsapp", "Published WhatsApp only", "Require an explicitly published WhatsApp contact; not a normal phone number."],
+  ["whatsapp", "Published WhatsApp only", "Prioritize WhatsApp-publishing websites and require a number with published evidence."],
   ["websiteRequired", "Website required", "Show businesses with a website."],
   ["withoutWebsite", "Only businesses without a website", "Show records with no website found. Free website discovery may return none."],
   ["withoutChatbot", "No detected chatbot", "Require a completed inspection with no known widget detected in static pages."],
   ["manualWhatsApp", "Human WhatsApp support only", "Require a published human-support claim. Actual manual operation is not independently verified."],
   ["hideExported", "Hide previously exported leads", "Exclude matching saved businesses from CSV and XLSX export history."],
   ["address", "Address available", "Require a published business address."],
-  ["email", "Email available", "Require a published business email."],
+  ["email", "Email availability", "Show all, with a published email, or with no email found."],
 ];
 
 const normalizedText = value => String(value || "").trim().toLowerCase().replace(/\s+/g," ");
@@ -89,7 +90,7 @@ function matchesResultFilters(place, fields, filters, exportedKeys) {
     && (!filters.manualWhatsApp || humanWhatsAppClaim(place,fields))
     && (!filters.hideExported || !businessKeys(place).some(key => exportedKeys.has(key)))
     && (!filters.address || fields.addresses.length > 0)
-    && (!filters.email || fields.emails.length > 0);
+    && (!filters.email || (filters.email === "yes" ? fields.emails.length > 0 : fields.emails.length === 0));
 }
 
 
@@ -109,6 +110,7 @@ function CustomDropdown({
   onChange,
   placeholder,
   disabled = false,
+  allowCustom = false,
 }) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -123,6 +125,9 @@ function CustomDropdown({
       .toLowerCase()
       .startsWith(searchTerm.trim().toLowerCase())
   );
+
+  const customValue = allowCustom ? searchTerm.trim() : "";
+  const customOption = customValue && !options.some(option => option.toLowerCase() === customValue.toLowerCase());
 
   // Reset scrolling
   useEffect(() => {
@@ -218,6 +223,7 @@ function CustomDropdown({
               type="text"
               autoComplete="off"
               value={searchTerm}
+              maxLength={allowCustom ? 150 : undefined}
               aria-label={`Search ${label}`}
               placeholder={`Search ${label
                 .replace("Select ", "")
@@ -234,7 +240,9 @@ function CustomDropdown({
                 if (e.key === "Enter") {
                   e.preventDefault();
 
-                  if (filteredOptions.length > 0) {
+                  if (allowCustom && customValue) {
+                    handleSelect(options.find(option => option.toLowerCase() === customValue.toLowerCase()) || customValue);
+                  } else if (filteredOptions.length > 0) {
                     handleSelect(filteredOptions[0]);
                   }
                 }
@@ -243,6 +251,9 @@ function CustomDropdown({
             />
           </div>
 
+          {customOption && (
+            <button type="button" className="block w-full border-b border-blue-100 px-4 py-3 text-left text-sm font-semibold text-[#071B49] break-words" onClick={() => handleSelect(customValue)}>Use “{customValue}”</button>
+          )}
           {/* Scrollable Options */}
           <div className="relative">
 
@@ -296,7 +307,7 @@ function CustomDropdown({
                 ))
               ) : (
                 <p className="p-4 text-center text-sm text-gray-500">
-                  No results found
+                  {allowCustom ? "Type any industry and select Use." : "No results found"}
                 </p>
               )}
             </div>
@@ -315,6 +326,7 @@ function CustomDropdown({
 
 // Main Search Page
 function Search({ onLeadSaved } = {}) {
+  const [freeMode, setFreeMode] = useState(true);
   const {
     filters,
     handleFilterChange,
@@ -328,18 +340,22 @@ function Search({ onLeadSaved } = {}) {
     niche: "",
   });
 
-  const {
-    countries,
-    loading: countriesLoading,
-    error: countriesError,
-    retryCountries,
-  } = useMarkets();
-
-  const {
-    cityRecords,
-    loading: citiesLoading,
-    error: citiesError,
-  } = useCities(filters.country);
+  const markets = useMarkets();
+  const worldwideMarkets = useMemo(() => getWorldwideMarkets(markets.countries), [markets.countries]);
+  const countries = freeMode ? worldwideMarkets : markets.countries;
+  const countriesLoading = !freeMode && markets.loading;
+  const countriesError = freeMode ? "" : markets.error;
+  const retryCountries = markets.retryCountries;
+  const selectedWorldwideMarket = worldwideMarkets.find(m => m.country === filters.country);
+  const paidCities = useCities(freeMode ? "" : filters.country);
+  const globalCities = useWorldwideCities(
+    freeMode ? filters.country : "",
+    freeMode ? selectedWorldwideMarket?.countryCode : "",
+    Boolean(freeMode && selectedWorldwideMarket?.configured)
+  );
+  const cityRecords = freeMode ? globalCities.records : paidCities.cityRecords;
+  const citiesLoading = !freeMode && paidCities.loading;
+  const citiesError = freeMode ? "" : paidCities.error;
 
   // Search States
   const [leads, setLeads] = useState([]);
@@ -371,9 +387,10 @@ function Search({ onLeadSaved } = {}) {
     (item) => item.country === filters.country
   );
 
-  const niches = (selectedMarket?.niches || []).map(
-    (item) => item.niche
-  );
+  const marketNiches = (selectedMarket?.niches || []).map(item => item.niche);
+  const niches = freeMode
+    ? [...new Set([...WORLDWIDE_NICHES, ...marketNiches])].sort((a,b) => a.localeCompare(b))
+    : marketNiches;
 
   // Clear Previous Results
   const clearSearchResults = () => {
@@ -416,7 +433,11 @@ function Search({ onLeadSaved } = {}) {
 
   // Select All Cities
   const handleSelectAllCities = (records) => {
-    selectAllCities(records);
+    if (freeMode) {
+      handleFilterChange("city", records[0]?.name || "");
+    } else {
+      selectAllCities(records);
+    }
     resetCityResults();
   };
 
@@ -427,9 +448,9 @@ function Search({ onLeadSaved } = {}) {
   };
 
   // Selected City Records
-  const selectedCities = cityRecords.filter(
-    (city) => filters.cityIds.includes(city.geonameId)
-  );
+  const selectedCities = freeMode
+    ? (filters.city.trim() ? [{ name: filters.city.trim() }] : [])
+    : cityRecords.filter(city => filters.cityIds.includes(city.geonameId));
 
   // Niche Change
   const handleNicheChange = (value) => {
@@ -581,7 +602,6 @@ function Search({ onLeadSaved } = {}) {
     }));
   };
 
-  const [freeMode, setFreeMode] = useState(true);
   const [resultFilters, setResultFilters] = useState({...DEFAULT_RESULT_FILTERS});
   const [resultQuery, setResultQuery] = useState("");
   const [exportLookup, setExportLookup] = useState({status:"idle",keys:new Set()});
@@ -603,6 +623,8 @@ function Search({ onLeadSaved } = {}) {
       && (!resultQuery.trim() || [place.name, place.city, place.country, place.niche, ...f.addresses, ...f.emails, ...f.phones, ...f.whatsappNumbers].join(" ").toLowerCase().includes(resultQuery.trim().toLowerCase()));
   });
   const [freeLimit, setFreeLimit] = useState(10);
+  const [locationMode,setLocationMode] = useState("smart");
+  const smartSupported = Boolean(selectedWorldwideMarket?.countryCode);
   const [backgroundMode, setBackgroundMode] = useState(false);
   const automaticSearch = !freeMode && (backgroundMode || selectedCities.length > 1);
 
@@ -703,6 +725,8 @@ function Search({ onLeadSaved } = {}) {
         city: selectedCities[0].name,
         niche: filters.niche,
         requestedLeads: freeLimit,
+        locationMode: smartSupported ? locationMode : "exact",
+        preferWhatsApp: Boolean(resultFilters.whatsapp || resultFilters.manualWhatsApp),
       });
 
       return;
@@ -768,6 +792,7 @@ function Search({ onLeadSaved } = {}) {
     setBackgroundMode(false);
     setFreeMode(true);
     setFreeLimit(10);
+    setLocationMode("smart");
     setResultFilters({...DEFAULT_RESULT_FILTERS});
     setResultQuery("");
 
@@ -997,7 +1022,7 @@ function Search({ onLeadSaved } = {}) {
             <h2>Find businesses</h2>
             <details className="lf-mode">
               <summary><SlidersHorizontal size={15}/> Search mode <ChevronDown size={14}/></summary>
-              <label><input type="checkbox" checked={freeMode} disabled={freeBusy || loading || jobRunning || jobLoading || !!savingLeadId} onChange={e => { setFreeMode(e.target.checked); clearSearchResults(); setSearched(false); setError(""); }} /> Free website search (no Google billing)</label>
+              <label><input type="checkbox" checked={freeMode} disabled={freeBusy || loading || jobRunning || jobLoading || !!savingLeadId} onChange={e => { setFreeMode(e.target.checked); resetFilters(); clearSearchResults(); setSearched(false); setError(""); }} /> Free website search (no Google billing)</label>
             </details>
           </div>
 
@@ -1025,7 +1050,12 @@ function Search({ onLeadSaved } = {}) {
               {/* Multiple Cities Dropdown */}
               <MultiCityDropdown
                 cityRecords={cityRecords}
-                selectedIds={filters.cityIds}
+                key={`${freeMode ? "free" : "paid"}:${filters.country}`}
+                selectedIds={freeMode ? cityRecords.filter(city => city.name === filters.city).map(city => city.geonameId) : filters.cityIds}
+                allowCustom={freeMode}
+                customCity={freeMode ? filters.city : ""}
+                dataSource={freeMode ? globalCities.source : "GeoNames"}
+                suggestionsLoading={freeMode && globalCities.loading}
                 onToggle={handleToggleCity}
                 onSelectAll={handleSelectAllCities}
                 onClear={handleClearCities}
@@ -1035,7 +1065,7 @@ function Search({ onLeadSaved } = {}) {
                   !!savingLeadId ||
                   !filters.country ||
                   !!citiesError ||
-                  cityRecords.length === 0
+                  (!freeMode && cityRecords.length === 0)
                 }
               />
 
@@ -1046,9 +1076,10 @@ function Search({ onLeadSaved } = {}) {
                 placeholder={
                   !filters.country
                     ? "Select Country First"
-                    : "Select Business Niche"
+                    : freeMode ? "Select or type industry" : "Select Business Niche"
                 }
                 options={niches}
+                allowCustom={freeMode}
                 disabled={
                   freeBusy || jobRunning || jobLoading || loading ||
                   !!savingLeadId ||
@@ -1085,6 +1116,20 @@ function Search({ onLeadSaved } = {}) {
                   <button type="button" aria-label="Increase websites" disabled={freeBusy || freeLimit >= 50} onClick={() => setFreeLimit(n => FREE_LIMITS[Math.min(FREE_LIMITS.length-1,FREE_LIMITS.indexOf(n)+1)])}><Plus size={16}/></button>
                 </div>
               </div>
+              {smartSupported && <div className="lf-limit">
+                <label htmlFor="lf-location-mode">Search coverage</label>
+                <select
+                  id="lf-location-mode"
+                  className="lf-email-filter"
+                  value={locationMode}
+                  onChange={e=>setLocationMode(e.target.value)}
+                  disabled={freeBusy || !!savingLeadId}
+                >
+                  <option value="exact">Selected city only</option>
+                  <option value="nearby">Include nearby cities</option>
+                  <option value="smart">Smart automatic search</option>
+                </select>
+              </div>}
             </div>}
             {freeMode && <section className="lf-filter-panel" aria-label="Lead qualification filters">
               <div className="lf-filter-header">
@@ -1094,8 +1139,10 @@ function Search({ onLeadSaved } = {}) {
               <div className="lf-filter-grid">
                 {RESULT_FILTER_OPTIONS.map(([key,label,description])=><label key={key} className="lf-filter-option">
                   <span className="lf-filter-copy"><strong>{label}</strong><small>{description}</small></span>
-                  <input type="checkbox" role="switch" aria-label={label} checked={resultFilters[key]} onChange={e=>setResultFilter(key,e.target.checked)}/>
-                  <span className="lf-switch-track" aria-hidden="true"/>
+                  {key === "email" ? <select className="lf-email-filter" aria-label={label} value={resultFilters.email} onChange={e=>setResultFilter(key,e.target.value)}><option value="">All</option><option value="yes">Yes</option><option value="no">No</option></select> : <>
+                    <input type="checkbox" role="switch" aria-label={label} checked={resultFilters[key]} onChange={e=>setResultFilter(key,e.target.checked)}/>
+                    <span className="lf-switch-track" aria-hidden="true"/>
+                  </>}
                 </label>)}
               </div>
               {resultFilters.hideExported && exportLookup.status === "loading" && <p className="lf-muted" role="status">Checking export history…</p>}
@@ -1237,6 +1284,8 @@ function Search({ onLeadSaved } = {}) {
                 <strong>{freeSearch.job.progress || 0}%</strong>
                 {freeSearch.isRunning && <button type="button" className="lf-btn lf-quiet" onClick={freeSearch.cancelJob} disabled={freeSearch.loading || freeSearch.job.status === "cancelling"}>{freeSearch.job.status === "cancelling" ? "Cancelling..." : "Cancel"}</button>}
               </div>
+              {freeSearch.job.searchedCities?.length > 0 && <p className="lf-muted">Cities searched: {freeSearch.job.searchedCities.join(", ")}</p>}
+              {freeSearch.job.coverageNote && <p className="lf-muted">{freeSearch.job.coverageNote}</p>}
               {freeSearch.job.currentBusiness && <p className="lf-muted">Inspecting: {freeSearch.job.currentBusiness}</p>}
               {freeSearch.job.errorMessage && <p role="alert" className="lf-error">{freeSearch.job.errorMessage}</p>}
             </div>
@@ -1314,7 +1363,8 @@ function Search({ onLeadSaved } = {}) {
       <>
         {!freeBusy && (!resultFilters.hideExported || exportLookup.status === "ready") && filteredLeads.length === 0 && <div className="lf-empty">
           <SearchIcon size={28}/><strong>{!searched ? "Start your first search" : leads.length ? "No matching businesses" : freeSearch.error ? "Search unavailable" : "No businesses found"}</strong>
-          <span>{!searched ? "Choose a country, city and industry above." : leads.length ? "No business meets every selected condition. Try clearing a filter." : "Try another city or industry."}</span>
+          <span>{!searched ? "Choose a country, city and industry above." : leads.length ? "No business meets every selected condition. Try clearing a filter." : "No matching published business websites were found in the available sources. Try a larger inspection limit or another industry."}</span>
+          {searched && leads.length > 0 && activeFilterCount > 0 && <><span>{leads.filter(place=>publishedWhatsApp(place,getBusinessFields(place))).length} published WhatsApp contacts · {leads.filter(place=>getBusinessFields(place).emails.length>0).length} businesses with email</span><button className="lf-btn lf-outline" type="button" onClick={()=>setResultFilters({...DEFAULT_RESULT_FILTERS})}>Show all {leads.length} discovered businesses</button></>}
         </div>}
         {filteredLeads.length > 0 && (
         <BusinessResultsTable>
@@ -1416,7 +1466,7 @@ function Search({ onLeadSaved } = {}) {
 })}
 </BusinessResultsTable>
         )}
-        {filteredLeads.length > 0 && <p className="lf-muted mt-3">WhatsApp “No” means no published contact was found during a completed inspection. Unknown means evidence is insufficient. Contacts and map locations are not independently verified.</p>}
+        {filteredLeads.length > 0 && <p className="lf-muted mt-3">WhatsApp “No” means no published contact was found during a completed inspection. Unknown means evidence is insufficient. Email “No” means no public email was found. Contacts and map locations are not independently verified.</p>}
       </>
     )}
   </section>

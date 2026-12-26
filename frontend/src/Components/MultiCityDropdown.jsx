@@ -23,6 +23,10 @@ function MultiCityDropdown({
   onClear,
   disabled = false,
   loading = false,
+  allowCustom = false,
+  customCity = "",
+  dataSource = "GeoNames",
+  suggestionsLoading = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -37,8 +41,8 @@ function MultiCityDropdown({
   const selectedCity = useMemo(() => {
     return cityRecords.find((city) =>
       selectedIds.includes(city.geonameId)
-    );
-  }, [cityRecords, selectedIds]);
+    ) || (allowCustom && customCity ? { name: customCity } : undefined);
+  }, [cityRecords, selectedIds, allowCustom, customCity]);
 
   // Search cities
   const filteredCities = useMemo(() => {
@@ -57,9 +61,11 @@ function MultiCityDropdown({
 
   // Reset when country changes
   useEffect(() => {
-    setQuery("");
-    setIsOpen(false);
-  }, [cityRecords]);
+    if (!allowCustom) {
+      setQuery("");
+      setIsOpen(false);
+    }
+  }, [cityRecords, allowCustom]);
 
   // Close when disabled or loading
   useEffect(() => {
@@ -219,7 +225,7 @@ function MultiCityDropdown({
               ? "Loading cities..."
               : selectedCity
               ? selectedCity.name
-              : "Choose a city"}
+              : allowCustom ? "Select or type city" : "Choose a city"}
           </span>
 
           <ChevronDown
@@ -285,7 +291,14 @@ function MultiCityDropdown({
                 value={query}
                 aria-label="Search cities"
                 autoComplete="off"
-                placeholder="Search city..."
+                placeholder={allowCustom ? "Search or type any city..." : "Search city..."}
+                maxLength={allowCustom ? 150 : undefined}
+                onKeyDown={(event) => {
+                  if (allowCustom && event.key === "Enter" && query.trim()) {
+                    event.preventDefault();
+                    handleSelectCity(filteredCities.find(city => city.name.toLowerCase() === query.trim().toLowerCase()) || { name: query.trim() });
+                  }
+                }}
                 onChange={(event) =>
                   setQuery(event.target.value)
                 }
@@ -321,6 +334,11 @@ function MultiCityDropdown({
             </div>
           </div>
 
+          {allowCustom && query.trim() && !filteredCities.some(city => city.name.toLowerCase() === query.trim().toLowerCase()) && (
+            <button type="button" className="block w-full border-b border-[#071B49]/10 px-4 py-3 text-left text-sm font-semibold text-[#071B49] break-words" onClick={() => handleSelectCity({ name: query.trim() })}>
+              Use “{query.trim()}” as city
+            </button>
+          )}
           {/* City options */}
           <div
             className="
@@ -337,16 +355,16 @@ function MultiCityDropdown({
                 />
 
                 <p className="text-sm font-medium text-black">
-                  No cities found
+                  {allowCustom && suggestionsLoading ? "Loading suggestions…" : "No cities found"}
                 </p>
 
                 <p className="mt-1 text-xs text-black/50">
-                  Try a different city name.
+                  {allowCustom ? "Type any city or town and select Use." : "Try a different city name."}
                 </p>
 
               </div>
             ) : (
-              filteredCities.map((city) => {
+              (allowCustom ? filteredCities.slice(0, 200) : filteredCities).map((city) => {
                 const selected =
                   selectedCity?.geonameId ===
                   city.geonameId;
@@ -413,7 +431,8 @@ function MultiCityDropdown({
               text-[10px] text-black/45
             "
           >
-            City data by{" "}
+            {allowCustom && filteredCities.length > 200 && <p>Type a city name to find more matches.</p>}
+            {dataSource === "GeoNames" ? <>City data by{" "}
             <a
               href="https://www.geonames.org/"
               target="_blank"
@@ -422,7 +441,8 @@ function MultiCityDropdown({
             >
               GeoNames
             </a>
-            {" · CC BY 4.0"}
+            {" · CC BY 4.0"}</> : dataSource === "CountriesNow" ? "City suggestions by CountriesNow" : "City suggestions unavailable"}
+            {allowCustom && <p>Any city or town can be entered manually.</p>}
           </div>
 
         </div>

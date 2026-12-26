@@ -22,6 +22,8 @@ async function discoverFreeSearchBusinesses({
   niche,
   userId,
   limit = 10,
+  preferWhatsApp = false,
+  maxSearchRequests = 2,
 }) {
   const safeLimit = Math.min(
     50,
@@ -34,6 +36,8 @@ async function discoverFreeSearchBusinesses({
     niche,
     userId,
     limit: safeLimit,
+    preferWhatsApp,
+    maxSearchRequests,
   };
 
   const responses = await Promise.allSettled([
@@ -48,11 +52,8 @@ async function discoverFreeSearchBusinesses({
       : []
   );
 
-  const businesses = deduplicateBusinesses([
-    ...results[0],
-    ...results[2],
-    ...results[1],
-  ]).slice(0, safeLimit);
+  const ordered = preferWhatsApp ? [results[2], results[0], results[1]] : [results[0], results[2], results[1]];
+  const businesses = deduplicateBusinesses(ordered.flat()).slice(0, safeLimit);
 
   const partial = responses.some(
     (response) =>
@@ -70,6 +71,7 @@ async function discoverFreeSearchBusinesses({
     localBusinesses: results[0].length,
     onlineBusinesses: results[1].length + results[2].length,
     webBusinesses: results[2].length,
+    webWarning: responses[2].status === "rejected" ? "Web search request failed." : responses[2].value?.success === false ? responses[2].value.message : "",
     partial,
     businesses,
     message: businesses.length

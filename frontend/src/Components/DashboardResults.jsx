@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Mail, Phone, MapPin, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 
 const arr = value => Array.isArray(value) ? value : value ? [value] : [];
@@ -35,7 +35,7 @@ export function getBusinessFields(place = {}, evidence = {}) {
 
 export default function BusinessResultsTable({children}) {
   return <div className="lf-business-table" role="table" aria-label="Discovered businesses">
-    <div className="lf-business-grid lf-table-head" role="row">{["Business","Location","Contact","WhatsApp","Chatbot","Action"].map(t=><div role="columnheader" key={t}>{t}</div>)}</div>
+    <div className="lf-business-grid lf-table-head" role="row">{["Business","Location","Phone","Email","Website","WhatsApp","Chatbot","Action"].map(t=><div role="columnheader" key={t}>{t}</div>)}</div>
     {children}
   </div>;
 }
@@ -54,8 +54,7 @@ export function BusinessResultRow({place, evidence, details, children}) {
     <div className="lf-business-grid lf-business-row" role="row">
       <div role="cell" data-label="Business">
         <strong>{place.name || "Business name unavailable"}</strong>
-        <small>{[place.niche,place.source].filter(Boolean).join(" · ")}</small>
-        {website && <a href={website} target="_blank" rel="noreferrer">Website <ExternalLink size={12}/></a>}
+        <small>{[place.niche,place.source].filter(Boolean).join(" Â· ")}</small>
         {place.leadScore != null && <small>Score: {place.leadScore}/100</small>}
       </div>
       <div role="cell" data-label="Location">
@@ -64,10 +63,17 @@ export function BusinessResultRow({place, evidence, details, children}) {
         {f.addresses.length > 1 && <small>+{f.addresses.length-1} published addresses</small>}
         {map && <a href={map} target="_blank" rel="noreferrer"><MapPin size={13}/> Map search</a>}
       </div>
-      <div role="cell" data-label="Contact">
-        {f.emails.length ? f.emails.slice(0,2).map(e=><a href={"mailto:"+e} key={e}><Mail size={13}/>{e}</a>) : <small>Email unavailable</small>}
+      <div role="cell" data-label="Phone">
         {f.phones.length ? f.phones.slice(0,2).map(n=><a href={"tel:"+n} key={n}><Phone size={13}/>{n}</a>) : <small>Phone unavailable</small>}
-        {f.emails.length+f.phones.length>4 && <small>More in details</small>}
+        {f.phones.length>2 && <small>More in details</small>}
+      </div>
+      <div role="cell" data-label="Email">
+        <Status value={f.emails.length ? "Yes" : "No"}/>
+        {f.emails.length ? f.emails.slice(0,2).map(e=><a href={"mailto:"+e} key={e}><Mail size={13}/>{e}</a>) : <small>No public email found</small>}
+        {f.emails.length>2 && <small>More in details</small>}
+      </div>
+      <div role="cell" data-label="Website"><Status value={website ? "Yes" : "No"}/>
+        {website ? <a href={website} target="_blank" rel="noopener noreferrer">{new URL(website).hostname.replace(/^www\./i, "")} <ExternalLink size={12}/></a> : <small>â€”</small>}
       </div>
       <div role="cell" data-label="WhatsApp"><Status value={f.whatsapp}/>
         {f.whatsappNumbers.length ? f.whatsappNumbers.slice(0,2).map(n=><div key={n} className="lf-wa-number"><span>{n}</span><a href={"https://wa.me/"+n.slice(1)} target="_blank" rel="noreferrer">Open WhatsApp <ExternalLink size={12}/></a></div>) : <small>No published number</small>}
@@ -82,3 +88,5 @@ export function BusinessResultRow({place, evidence, details, children}) {
     {expanded && <div className="lf-evidence">{details}<p className="lf-muted">Published contact details, identity and map location are not independently verified.</p></div>}
   </div>;
 }
+
+

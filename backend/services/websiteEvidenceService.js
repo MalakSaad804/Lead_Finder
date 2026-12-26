@@ -74,7 +74,7 @@ const attr = (tag, name) => {
 };
 
 // Extract publicly listed WhatsApp numbers
-function extractPublishedWhatsAppNumbers(text) {
+function extractPublishedWhatsAppNumbers(text, countryCode) {
   const numbers = new Set();
 
   const pattern =
@@ -92,7 +92,18 @@ function extractPublishedWhatsAppNumbers(text) {
     if (numbers.size >= 20) break;
   }
 
-  return [...numbers];
+  if (countryCode) {
+    const { parsePhoneNumberFromString } = require("libphonenumber-js/max");
+    const local = /\bwhats\s*app\b(?:\s+(?:number|contact|no\.?))?\s*[:\uFF1A-]\s*(\(?\d[\d(). -]{6,20}\d)(?!\d)/gi;
+    for (const match of text.matchAll(local)) {
+      try {
+        const parsed = parsePhoneNumberFromString(match[1].trim(), {defaultCountry: countryCode, extract:false});
+        if (parsed && parsed.isValid() && parsed.country === countryCode) numbers.add(parsed.number);
+      } catch {}
+      if (numbers.size >= 20) break;
+    }
+  }
+  return [...numbers].slice(0,20);
 }
 
 // Supported Chatbot and Chat Widget Platforms
@@ -165,7 +176,7 @@ const sameOrChild = (host, base) =>
 
 // Contact page detection
 const contactPattern =
-  /(?:contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
+  /(?:get[\s_-]*in[\s_-]*touch|reach[\s_-]*us|help|contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
 
 // Human support claims
 const humanClaim =
@@ -176,7 +187,7 @@ const automatedClaim =
   /(?:automated\s+(?:reply|response|assistant|chat)|(?:AI|virtual)\s+(?:assistant|agent)|chatbot|Ø±Ø¯\s*Ø¢Ù„ÙŠ|Ù…Ø³Ø§Ø¹Ø¯\s*(?:Ø§ÙØªØ±Ø§Ø¶ÙŠ|Ø¢Ù„ÙŠ)|Ø±ÙˆØ¨ÙˆØª\s*Ù…Ø­Ø§Ø¯Ø«Ø©)/i;
 
 // Analyze Website Page
-function analyzePage(html, pageUrl) {
+function analyzePage(html, pageUrl, countryCode) {
   const source = String(html || "");
 
   const uncommented = source
@@ -197,10 +208,10 @@ function analyzePage(html, pageUrl) {
   // =====================================
 
   for (const match of visible.matchAll(
-    /<a\b([^>]{0,4096})>/gi
+    /<(?:a|button)\b([^>]{0,4096})>/gi
   )) {
     try {
-      const href = attr(match[1], "href");
+      const href = attr(match[1], "href") || attr(match[1], "data-href") || attr(match[1], "data-url");
 
       if (!href) continue;
 
@@ -215,9 +226,9 @@ function analyzePage(html, pageUrl) {
         match.index + match[0].length + 1024
       );
 
-      const close = fragment.search(/<\/a\s*>/i);
+      const close = fragment.search(/<\/(?:a|button)\s*>/i);
 
-      const nextAnchor = fragment.search(/<a\b/i);
+      const nextAnchor = fragment.search(/<(?:a|button)\b/i);
 
       const label = textOnly(
         close >= 0 &&
@@ -304,7 +315,7 @@ function analyzePage(html, pageUrl) {
 
   const publishedNumbers =
     extractPublishedWhatsAppNumbers(
-      textOnly(visible)
+      textOnly(visible), countryCode
     );
 
   for (const number of publishedNumbers) {
@@ -419,7 +430,7 @@ function analyzePage(html, pageUrl) {
 
     candidatePages: [
       ...new Set(candidates),
-    ].slice(0, 20),
+    ].sort((a,b) => Number(/contact|reach[-_]?us|get[-_]?in[-_]?touch|support|help/i.test(new URL(b).pathname)) - Number(/contact|reach[-_]?us|get[-_]?in[-_]?touch|support|help/i.test(new URL(a).pathname))).slice(0, 20),
   };
 }
 

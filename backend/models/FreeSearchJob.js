@@ -30,6 +30,11 @@ const freeSearchJobSchema = new mongoose.Schema(
       maxlength: 150,
     },
 
+    preferWhatsApp: { type: Boolean, default: false },
+    locationMode: { type: String, enum: ["exact","nearby","smart"], default: "exact" },
+    searchedCities: { type: [String], default: [] },
+    coverageNote: { type: String, default: "" },
+
     requestedLeads: {
       type: Number,
       required: true,

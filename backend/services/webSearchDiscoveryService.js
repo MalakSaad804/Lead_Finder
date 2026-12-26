@@ -1,4 +1,4 @@
-const axios = require("axios");
+﻿const axios = require("axios");
 
 // ========================================
 // SEARCH CONFIGURATION
@@ -14,6 +14,10 @@ const SEARCH_TIMEOUT = 30000;
 // ========================================
 
 const BLOCKED_DOMAINS = [
+  "cylex-uk.co.uk",
+  "find-open.co.uk",
+  "findopen.co.uk",
+  "register-of-charities.charitycommission.gov.uk",
 
   "arounddeal.com",
   "emis.com",
@@ -91,6 +95,8 @@ const BLOCKED_DOMAINS = [
 // ========================================
 
 const BLOCKED_TITLE_PATTERNS = [
+  /\b(?:senior lecturer|job openings?|job vacancies|findopen|cylex local search|charity information for)\b/i,
+  /\s[-\u2013\u2014]\s*job\s+/i,
   /\btop\s+\d+\b/i,
   /\bbest\s+\d+\b/i,
   /\blist\s+of\b/i,
@@ -124,8 +130,9 @@ const BLOCKED_PATH_PATTERN =
 // ========================================
 
 const CITY_ALIAS_GROUPS = [
-  ["Al Khawr", "Al Khor", "Al Khour"],
-  ["Doha", "Ad Dawhah"],
+  ["New York", "New York City", "NYC"],
+  ["Al Khawr", "Al Khor", "Al Khour", "Ø§Ù„Ø®ÙˆØ±"],
+  ["Doha", "Ad Dawhah", "Ø§Ù„Ø¯ÙˆØ­Ø©"],
   [
     "Manama",
     "Al Manamah",
@@ -142,10 +149,39 @@ const CITY_ALIAS_GROUPS = [
   ["Jazan", "Jizan"],
   ["Taif", "Al Taif"],
   ["Karachi", "Karachi City"],
-  ["Peshawar", "Peshawer"],
+  ["Peshawar", "Peshawer", "Ù¾Ø´Ø§ÙˆØ±"],
+  ["Rawalpindi", "Ø±Ø§ÙˆÙ„Ù¾Ù†ÚˆÛŒ"],
+  ["Islamabad", "Ø§Ø³Ù„Ø§Ù… Ø¢Ø¨Ø§Ø¯"],
+  ["Lahore", "Ù„Ø§ÛÙˆØ±"],
+  ["Mardan", "Ù…Ø±Ø¯Ø§Ù†"],
+  ["Abha", "Ø£Ø¨Ù‡Ø§"],
+  ["Al Muharraq", "Muharraq", "Ø§Ù„Ù…Ø­Ø±Ù‚"],
+  ["Dubai", "Ø¯Ø¨ÙŠ"],
+  ["Abu Dhabi", "Ø£Ø¨Ùˆ Ø¸Ø¨ÙŠ"],
   ["Mumbai", "Bombay"],
   ["Bengaluru", "Bangalore"],
-  ["Istanbul", "İstanbul"],
+  ["Istanbul", "Ä°stanbul"],
+  ["Munich", "MÃ¼nchen"],
+  ["Cologne", "KÃ¶ln"],
+  ["Zurich", "ZÃ¼rich"],
+  ["Geneva", "GenÃ¨ve"],
+  ["Vienna", "Wien"],
+  ["Prague", "Praha"],
+  ["Rome", "Roma"],
+  ["Florence", "Firenze"],
+  ["Milan", "Milano"],
+  ["Lisbon", "Lisboa"],
+  ["Brussels", "Bruxelles", "Brussel"],
+  ["Warsaw", "Warszawa"],
+  ["Athens", "Î‘Î¸Î®Î½Î±"],
+  ["Tokyo", "æ±äº¬"],
+  ["Osaka", "å¤§é˜ª"],
+  ["Seoul", "ì„œìš¸"],
+  ["Beijing", "åŒ—äº¬"],
+  ["Shanghai", "ä¸Šæµ·"],
+  ["Bangkok", "à¸à¸£à¸¸à¸‡à¹€à¸—à¸žà¸¡à¸«à¸²à¸™à¸„à¸£"],
+  ["Cairo", "Ø§Ù„Ù‚Ø§Ù‡Ø±Ø©"],
+
 ];
 
 // ========================================
@@ -153,6 +189,25 @@ const CITY_ALIAS_GROUPS = [
 // ========================================
 
 const NICHE_TERMS = {
+  "dental clinic": ["dental clinic", "dentist", "dental practice", "dentistry"],
+  "medical center": ["medical center", "medical centre", "medical clinic"],
+  "auto repair": ["auto repair", "car repair", "auto mechanic", "vehicle servicing", "motor services"],
+  "fitness center": ["fitness center", "fitness centre", "gym", "health club"],
+  "gym": ["gym", "fitness centre", "fitness center", "fitness studio"],
+  "law firm": ["law firm", "lawyer", "solicitors", "attorneys", "legal services"],
+  "accounting": ["accountants", "accounting firm", "accounting services", "bookkeeping", "tax accountants", "tax services", "accountancy practice", "chartered accountants", "accountancy services"],
+  "beauty salon": ["beauty salon", "beauty parlour", "beauty studio"],
+  "hair salon": ["hair salon", "hairdresser", "hair studio"],
+  "veterinary clinic": ["veterinary clinic", "veterinary practice", "animal hospital", "veterinarian"],
+  "car dealership": ["car dealership", "car dealer", "motor dealer"],
+  "web development agency": ["web development agency", "web design agency", "web development company"],
+  "bakery": ["bakery", "bakeries", "bake shop"],
+  "education": ["education", "school", "training centre", "college"],
+  "logistics": ["logistics company", "freight forwarding", "logistics services"],
+  "plumber": ["plumber", "plumbing services", "plumbing company"],
+  "electrician": ["electrician", "electrical contractor", "electrical services"],
+  "hvac": ["HVAC", "air conditioning contractor", "heating and cooling"],
+
   "clinics": [
     "clinic",
     "medical center",
@@ -162,8 +217,12 @@ const NICHE_TERMS = {
     "dental clinics",
     "health center",
     "health centre",
-    "عيادة",
-    "عيادات"
+    "GP surgery",
+    "medical practice",
+    "health clinic",
+    "doctor surgery",
+    "Ø¹ÙŠØ§Ø¯Ø©",
+    "Ø¹ÙŠØ§Ø¯Ø§Øª"
 ],
   "b2b agencies": [
     "digital marketing agency",
@@ -183,18 +242,30 @@ const NICHE_TERMS = {
     "property management company",
     "real estate",
     "property development",
+    "estate agent",
+    "estate agents",
+    "realtor",
+    "property agency",
+    "realty",
   ],
 
   "software house": [
+    "software development",
+    "software company",
     "software development company",
     "software house",
+    "software companies",
+    "software developers",
+    "custom software",
+    "software engineering",
+    "application development",
+    "software consultancy",
+    "software consulting",
+    "software agency",
     "IT company",
   ],
 
-  restaurant: [
-    "restaurant",
-    "restaurant official website",
-  ],
+  restaurant: ["restaurant", "restaurants", "bistro"],
 
   hospital: [
     "hospital",
@@ -208,7 +279,8 @@ const NICHE_TERMS = {
 
   hotel: [
     "hotel",
-    "hotel official website",
+    "hotels",
+    "resort",
   ],
 
   "marketing agency": [
@@ -228,7 +300,8 @@ const NICHE_TERMS = {
 
   pharmacy: [
     "pharmacy",
-    "pharmacy official website",
+    "pharmacies",
+    "chemist",
   ],
 };
 
@@ -246,7 +319,12 @@ function normalizeText(value) {
 function normalizeMatch(value) {
   return normalizeText(value)
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
+    .replace(/[\u064B-\u065F\u0670]/gu, "")
+    .replace(/[\u0623\u0625\u0622]/gu, "\u0627")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -257,6 +335,10 @@ function containsPhrase(text, phrase) {
 
   if (!cleanText || !cleanPhrase) {
     return false;
+  }
+
+  if (/[\p{Script=Han}\p{Script=Thai}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(cleanPhrase)) {
+    return cleanText.includes(cleanPhrase);
   }
 
   return ` ${cleanText} `.includes(
@@ -278,11 +360,43 @@ function getCityAliases(city) {
   return group || [city];
 }
 
-function getNicheTerms(niche) {
-  return (
-    NICHE_TERMS[normalizeMatch(niche)] ||
-    [niche]
+// Local-language equivalents improve discovery for common industries.
+const LOCAL_NICHES = {
+  de: { clinics: ["Arztpraxis", "Klinik"], "dental clinic": ["Zahnarzt", "Zahnarztpraxis"], "real estate": ["Immobilienmakler"], restaurant: ["Restaurant"], "software house": ["Softwareentwicklung"], hotel: ["Hotel"] },
+  fr: { clinics: ["clinique", "cabinet mÃ©dical"], "dental clinic": ["dentiste", "cabinet dentaire"], "real estate": ["agence immobiliÃ¨re"], restaurant: ["restaurant"], "software house": ["dÃ©veloppement logiciel"], hotel: ["hÃ´tel"] },
+  es: { clinics: ["clÃ­nica", "centro mÃ©dico"], "dental clinic": ["clÃ­nica dental", "dentista"], "real estate": ["inmobiliaria", "agencia inmobiliaria"], restaurant: ["restaurante"], "software house": ["desarrollo de software"], hotel: ["hotel"] },
+  ar: { clinics: ["Ø¹ÙŠØ§Ø¯Ø©", "Ù…Ø±ÙƒØ² Ø·Ø¨ÙŠ"], "dental clinic": ["Ø¹ÙŠØ§Ø¯Ø© Ø£Ø³Ù†Ø§Ù†"], "real estate": ["Ø¹Ù‚Ø§Ø±Ø§Øª", "Ù…ÙƒØªØ¨ Ø¹Ù‚Ø§Ø±ÙŠ"], restaurant: ["Ù…Ø·Ø¹Ù…"], "software house": ["Ø´Ø±ÙƒØ© Ø¨Ø±Ù…Ø¬ÙŠØ§Øª"], hotel: ["ÙÙ†Ø¯Ù‚"] },
+  pt: { clinics: ["clÃ­nica", "centro mÃ©dico"], "dental clinic": ["dentista", "clÃ­nica dentÃ¡ria"], "real estate": ["imobiliÃ¡ria"], restaurant: ["restaurante"], "software house": ["desenvolvimento de software"], hotel: ["hotel"] },
+  ja: { clinics: ["ã‚¯ãƒªãƒ‹ãƒƒã‚¯", "è¨ºç™‚æ‰€"], "dental clinic": ["æ­¯ç§‘åŒ»é™¢"], "real estate": ["ä¸å‹•ç”£ä¼šç¤¾", "ä¸å‹•ç”£"], restaurant: ["ãƒ¬ã‚¹ãƒˆãƒ©ãƒ³"], "software house": ["ã‚½ãƒ•ãƒˆã‚¦ã‚§ã‚¢é–‹ç™º"], hotel: ["ãƒ›ãƒ†ãƒ«"] },
+  zh: { clinics: ["è¯Šæ‰€", "è¨ºæ‰€"], "dental clinic": ["ç‰™ç§‘è¯Šæ‰€", "ç‰™ç§‘è¨ºæ‰€"], "real estate": ["æˆ¿åœ°äº§å…¬å¸", "æˆ¿åœ°ç”¢å…¬å¸"], restaurant: ["é¤åŽ…", "é¤å»³"], "software house": ["è½¯ä»¶å¼€å‘", "è»Ÿé«”é–‹ç™¼"], hotel: ["é…’åº—", "é£¯åº—"] },
+  tr: { clinics: ["klinik", "tÄ±p merkezi"], "dental clinic": ["diÅŸ kliniÄŸi"], "real estate": ["emlak ofisi", "emlakÃ§Ä±"], restaurant: ["restoran"], "software house": ["yazÄ±lÄ±m ÅŸirketi"], hotel: ["otel"] },
+};
+
+const LANGUAGE_MARKETS = {
+  de: ["Germany", "Austria", "Switzerland", "Liechtenstein"],
+  fr: ["France", "Belgium", "Luxembourg", "Monaco", "Senegal", "CÃ´te dâ€™Ivoire"],
+  es: ["Spain", "Mexico", "Argentina", "Chile", "Colombia", "Peru", "Ecuador", "Uruguay", "Paraguay", "Bolivia", "Costa Rica", "Panama", "Guatemala", "Honduras", "El Salvador", "Nicaragua", "Dominican Republic", "Venezuela"],
+  ar: ["Saudi Arabia", "United Arab Emirates", "Qatar", "Bahrain", "Oman", "Kuwait", "Egypt", "Jordan", "Iraq", "Morocco", "Tunisia", "Algeria", "Lebanon"],
+  pt: ["Brazil", "Portugal", "Angola", "Mozambique"],
+  ja: ["Japan"], zh: ["China", "Taiwan", "Hong Kong", "Macao", "Macau"],
+  tr: ["TÃ¼rkiye", "Turkey"],
+};
+
+function localNicheTerms(niche, country) {
+  const lang = Object.keys(LANGUAGE_MARKETS).find(key =>
+    LANGUAGE_MARKETS[key].some(name => normalizeMatch(name) === normalizeMatch(country))
   );
+  const terms = lang && LOCAL_NICHES[lang];
+  const key = normalizeMatch(niche);
+  return terms && Object.prototype.hasOwnProperty.call(terms, key) ? terms[key] : [];
+}
+
+function getNicheTerms(niche) {
+  const key = normalizeMatch(niche);
+  // Avoid inherited object properties when the user enters a custom industry.
+  return Object.prototype.hasOwnProperty.call(NICHE_TERMS, key)
+    ? NICHE_TERMS[key]
+    : [niche];
 }
 
 function isBlockedDomain(domain) {
@@ -331,6 +445,8 @@ function isBlockedPath(url) {
 
     return (
       BLOCKED_PATH_PATTERN.test(path) ||
+      /(?:^|\/)(?:find-an-accountant|business-report-details|charity-search)(?:\/|$)/i.test(path) ||
+      /(?:^|\/)charities\/\d+(?:\/|$)/i.test(path) ||
       /(?:^|\/)(?:company|companies|business|businesses|listing|listings|profile|profiles)\/\d+(?:\/|$)/i.test(
         path
       ) ||
@@ -453,18 +569,39 @@ function buildSearchQueries({
   country,
   city,
   niche,
+  preferWhatsApp = false,
 }) {
   const aliases = getCityAliases(city);
   const terms = getNicheTerms(niche);
 
-  const primaryCity = aliases[0] || city;
+  const primaryCity = city;
+  const secondaryCity = aliases.find(alias =>
+    normalizeMatch(alias) !== normalizeMatch(city)
+  ) || city;
   const primaryNiche = terms[0] || niche;
-  const secondaryNiche = terms[1] || niche;
+  const secondaryNiche = localNicheTerms(niche, country)[0] || (normalizeMatch(niche) === "clinics" &&
+    normalizeMatch(country) === "united kingdom" ? "GP surgery" : terms[1] || niche);
 
+  if (preferWhatsApp && /^(United States|United States of America|USA|US|United Kingdom|UK|GB)$/i.test(country)) {
+    const market = /^(United Kingdom|UK|GB)$/i.test(country) ? "UK" : "USA";
+    return [
+      `${primaryNiche} "${primaryCity}" ${market} WhatsApp contact -jobs -directory -listing`,
+      `${secondaryNiche} "${secondaryCity}" ${market} contact -jobs -directory -listing`,
+    ];
+  }
+
+  if (preferWhatsApp) {
+    return [
+      `${primaryNiche} in ${primaryCity}, ${country} WhatsApp contact official website -directory -listing`,
+      `${secondaryNiche} in ${secondaryCity}, ${country} contact website -directory -listing`,
+    ];
+  }
+
+  // Do not force a WhatsApp term on both discovery requests:
+  // inspection, not search keywords, determines whether a number is published.
   return [
-    `${primaryNiche} in ${primaryCity}, ${country} official website contact -directory -listing`,
-
-    `${secondaryNiche} ${primaryCity} ${country} official business website contact WhatsApp -directory -listing`,
+    `${primaryNiche} in ${primaryCity}, ${country} -directory -listing`,
+    `${secondaryNiche} ${secondaryCity} ${country} contact website -directory -listing`,
   ];
 }
 
@@ -476,7 +613,7 @@ async function searchTavily(query) {
   const response = await axios.post(
     "https://api.tavily.com/search",
     {
-      query: query + " official business website contact address WhatsApp",
+      query,
 
       search_depth: "basic",
       auto_parameters: false,
@@ -517,6 +654,7 @@ function createCandidate(
     niche,
     cityAliases,
     nicheTerms,
+    preferWhatsApp = false,
   }
 ) {
   const url = getSafeUrl(result?.url);
@@ -560,19 +698,16 @@ function createCandidate(
     providerScore: result.score,
   });
 
-  // Require city and niche relevance
-  if (
-    !(
-      relevance.titleCityMatch ||
-      relevance.descriptionCityMatch
-    ) ||
-    !(
-      relevance.titleNicheMatch ||
-      relevance.descriptionNicheMatch
-    )
-  ) {
-    return null;
-  }
+  // Website-level location validation still applies.
+  const cityHint =
+    relevance.titleCityMatch ||
+    relevance.descriptionCityMatch;
+
+  if (!(relevance.titleNicheMatch ||
+        relevance.descriptionNicheMatch)) return null;
+
+  if (!cityHint &&
+      !relevance.titleNicheMatch) return null;
 
   // Prefer home, contact and about pages
   const pathDepth = url.pathname
@@ -607,7 +742,7 @@ function createCandidate(
     description: description.slice(0, 2000),
 
     discoveryRelevanceScore:
-      relevance.score + pageBonus,
+      relevance.score + pageBonus + (cityHint ? 120 : 0) + (preferWhatsApp ? (/wa\.me|(?:api|web)\.whatsapp\.com\/send|(?:contact|message|chat|reach)\s+(?:us\s+)?(?:on|via|by)\s+whatsapp/i.test(title+" "+description) ? 100 : /\bwhats\s*app\b/i.test(title+" "+description) ? 35 : 0) : 0),
 
     discoveryCityEvidence: {
       titleMatch: relevance.titleCityMatch,
@@ -659,6 +794,8 @@ async function discoverWebBusinesses({
   city,
   niche,
   limit = 10,
+  preferWhatsApp = false,
+  maxSearchRequests = 2,
 }) {
   // Check Tavily configuration
   if (
@@ -709,6 +846,7 @@ async function discoverWebBusinesses({
     ...new Set([
       cleanNiche,
       ...getNicheTerms(cleanNiche),
+      ...localNicheTerms(cleanNiche, cleanCountry),
     ]),
   ];
 
@@ -718,6 +856,7 @@ async function discoverWebBusinesses({
     niche: cleanNiche,
     cityAliases,
     nicheTerms,
+    preferWhatsApp,
   };
 
   const queries = buildSearchQueries(filters);
@@ -733,7 +872,7 @@ async function discoverWebBusinesses({
   // Maximum two basic search requests
   for (const query of queries.slice(
     0,
-    MAX_SEARCH_REQUESTS
+    Math.min(MAX_SEARCH_REQUESTS, Math.max(1, Number(maxSearchRequests) || 2))
   )) {
     try {
       requests += 1;
@@ -781,7 +920,7 @@ async function discoverWebBusinesses({
 
       // Avoid unnecessary API requests
       if (
-        strongCandidates.length >= safeLimit
+        strongCandidates.length >= safeLimit && !preferWhatsApp
       ) {
         break;
       }
@@ -837,11 +976,13 @@ async function discoverWebBusinesses({
     city: cleanCity,
     niche: cleanNiche,
 
+    preferWhatsApp,
     requests,
     received,
     rejected,
 
     uniqueCandidates: candidates.size,
+    requiringWebsiteCityEvidence: businesses.filter(b=>!b.discoveryCityEvidence.titleMatch&&!b.discoveryCityEvidence.descriptionMatch).length,
 
     accepted: businesses.length,
   });
@@ -868,3 +1009,4 @@ async function discoverWebBusinesses({
 module.exports = {
   discoverWebBusinesses,
 };
+
