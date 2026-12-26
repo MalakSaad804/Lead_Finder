@@ -3,6 +3,7 @@ const https = require("node:https");
 const { parseRobots, canFetch } = require("./robotsPolicy");
 const { analyzePage, summarizeEvidence } = require("./websiteEvidenceService");
 const { qualifyLead } = require("./leadQualificationService");
+const publicContacts = require("./publicContactExtras");
 
 const MAX_PAGES = 5;
 const MAX_REQUESTS = 12; // Includes robots.txt and redirects.
@@ -166,7 +167,7 @@ function createInspector(fetch = fetchRaw, options = {}) {
           if (/\b(?:noindex|nosnippet|none)\b/i.test(directives)) throw new Error("Page opts out of inspection.");
           const report = analyzePage(response.body, url);
           if (report.optedOut) throw new Error("Page opts out of inspection.");
-          return { ...report, url };
+          return { ...report, url, publicContacts: publicContacts.extract(response.body, url) };
         }
         return null;
       }
@@ -188,7 +189,7 @@ function createInspector(fetch = fetchRaw, options = {}) {
         } catch (error) { skipped.push({ url: target, reason: error.message }); }
       }
       const complete = !halted && skipped.length === 0 && targets.length <= plan.length;
-      const evidence = summarizeEvidence(pages, complete);
+      const evidence = publicContacts.merge(summarizeEvidence(pages, complete), pages);
       const qualification = qualifyLead({
         business: { website: home.url }, inspection: { success: true, ...evidence },
       });

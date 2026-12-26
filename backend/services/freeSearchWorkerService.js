@@ -343,6 +343,11 @@ const saveBusinessResult = async (
         phone:
           result.phone || "",
 
+        email: result.email || "",
+        emailSource: result.emailSource || null,
+        businessEmails: result.businessEmails || [],
+        chatbotEvidenceUrl: result.chatbotEvidenceUrl || null,
+
         address:
           result.address || "",
 

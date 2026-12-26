@@ -14,6 +14,12 @@ const SEARCH_TIMEOUT = 30000;
 // ========================================
 
 const BLOCKED_DOMAINS = [
+
+  "arounddeal.com",
+  "emis.com",
+  "myhospitalnow.com",
+  "npino.com",
+  "top4.online",
   "facebook.com",
   "instagram.com",
   "linkedin.com",
@@ -470,7 +476,7 @@ async function searchTavily(query) {
   const response = await axios.post(
     "https://api.tavily.com/search",
     {
-      query,
+      query: query + " official business website contact address WhatsApp",
 
       search_depth: "basic",
       auto_parameters: false,

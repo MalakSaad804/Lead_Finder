@@ -1,9 +1,10 @@
-import { Search, ArrowUpRight } from "lucide-react";
+import LeadFinderSearch from "./Search";
+import { Users, Flame, MessageCircle, Globe2, Upload, Download, Plus } from "lucide-react";
+import * as XLSX from "xlsx";
+import { getBusinessFields } from "../Components/DashboardResults";
 import { useNavigate } from "react-router-dom";
 
 import React, { useEffect, useState } from "react";
-import StatCard from "../Components/StatCard";
-import ReusableTable from "../Components/ReusableTable";
 import ReusableModal from "../Components/ReusableModal";
 import backendApi from "../api/backendApi";
 import { useAuth } from "../context/AuthContext";
@@ -269,270 +270,100 @@ function Dashboard() {
     }
   };
 
-  // Calculate Unique Countries
-  const totalCountries = new Set(
-    recentLeads
-      .map((lead) =>
-        String(lead.country || "")
-          .trim()
-          .toLowerCase()
-      )
-      .filter(Boolean)
-  ).size;
+  const [importing,setImporting] = useState(false);
+  const [notice,setNotice] = useState("");
+  const [exporting,setExporting] = useState(false);
+  const [importRows,setImportRows] = useState(null);
 
-  // Calculate Qualified Leads
-  const qualifiedLeads = recentLeads.filter(
-    (lead) => lead.status === "Qualified"
-  ).length;
-
-  // Qualified Lead Rate
-  const qualifiedRate =
-    recentLeads.length > 0
-      ? (
-          (qualifiedLeads /
-            recentLeads.length) *
-          100
-        ).toFixed(1)
-      : "0";
-
-  // Dashboard Statistics Cards
   const stats = [
-    {
-      title: "Total Leads",
-
-      value: dashboardLoading
-        ? "Loading..."
-        : dashboardError
-        ? "—"
-        : dashboardData.totalLeads,
-    },
-
-    {
-      title: "Hot Leads",
-
-      value: dashboardLoading
-        ? "Loading..."
-        : dashboardError
-        ? "—"
-        : dashboardData.hotLeads,
-    },
-
-    {
-      title: "Countries",
-
-      value: dashboardLoading
-        ? "Loading..."
-        : dashboardError
-        ? "—"
-        : totalCountries,
-    },
-
-    {
-      title: "Qualified Rate",
-
-      value: dashboardLoading
-        ? "Loading..."
-        : dashboardError
-        ? "—"
-        : `${qualifiedRate}%`,
-    },
+    { title:"Saved leads", value:dashboardData.totalLeads, icon:Users, color:"navy" },
+    { title:"Hot leads", value:dashboardData.hotLeads, icon:Flame, color:"red" },
+    { title:"With WhatsApp", value:recentLeads.filter(l => getBusinessFields(l).whatsappNumbers.length > 0).length, icon:MessageCircle, color:"green" },
+    { title:"Countries", value:new Set(recentLeads.map(l=>String(l.country || "").trim().toLowerCase()).filter(Boolean)).size, icon:Globe2, color:"navy" },
   ];
-
-  // Prepare Recent Leads for Display
-  const tableData = recentLeads.map((lead) => ({
-    ...lead,
-
-    name: isGoogleLead(lead)
-      ? "Saved Google Places Business"
-      : lead.name || "Business Name Unavailable",
-
-    source: isGoogleLead(lead)
-      ? "Google Places"
-      : lead.source || "Manual",
-
-    status: lead.status || "New Lead",
-  }));
-
-  // Recent Leads Table Columns
-  const columns = [
-    {
-      key: "name",
-      label: "Company Name",
-    },
-
-    {
-      key: "country",
-      label: "Country",
-    },
-
-    {
-      key: "city",
-      label: "City",
-    },
-
-    {
-      key: "niche",
-      label: "Business Niche",
-    },
-
-    {
-      key: "source",
-      label: "Source",
-    },
-
-    {
-      key: "status",
-      label: "Status",
-    },
-  ];
+  const openManual = () => {
+    if (!isAuthenticated) return navigate("/login");
+    setFormError(""); setIsModalOpen(true);
+  };
+  const selectImport = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setNotice("");
+    try {
+      if (file.size > 5*1024*1024) throw new Error("File must be smaller than 5 MB.");
+      const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:"", raw:false});
+      if (!rows.length || rows.length > 50) throw new Error("Select a file containing 1–50 businesses.");
+      const normalized = rows.map(row => {
+        const r = Object.fromEntries(Object.entries(row).map(([k,v])=>[k.trim().toLowerCase(),String(v ?? "").trim()]));
+        return {name:r.name || r["business name"] || r["company name"] || "", country:r.country || "", city:r.city || "", niche:r.niche || r.industry || r["business niche"] || ""};
+      });
+      if (normalized.some(r=>Object.values(r).some(v=>!v))) throw new Error("Every row must have Name, Country, City and Niche.");
+      setImportRows(normalized);
+    } catch(err) { setNotice(err.message || "Unable to read import file."); }
+  };
+  const importConfirmed = async () => {
+    if (!importRows || importing) return;
+    setImporting(true); setNotice("");
+    let saved=0, duplicates=0, failed=0;
+    try {
+      for(const row of importRows) {
+        try {
+          const r = await backendApi.post("/leads",{...row,source:"Manual",status:"New Lead"},getAuthConfig());
+          if (r.data?.success === false || !r.data?.lead) failed++; else saved++;
+        } catch(err) { if(err.response?.status===409) duplicates++; else failed++; }
+      }
+      setNotice(`Import finished: ${saved} saved, ${duplicates} duplicates, ${failed} failed.`);
+      setImportRows(null);
+      await fetchDashboardData();
+    } finally { setImporting(false); }
+  };
+  const exportCsv = async () => {
+    if (!isAuthenticated) return navigate("/login");
+    if (exporting) return;
+    setExporting(true); setNotice("");
+    try {
+      const config = getAuthConfig();
+      const [l,h] = await Promise.all([backendApi.get("/leads",config),backendApi.get("/export-history/exported-leads",config)]);
+      const already = new Set(h.data?.csvExportedLeadIds || []);
+      const rows = (l.data?.leads || []).filter(lead=>!isGoogleLead(lead) && !already.has(lead._id));
+      if (!rows.length) { setNotice("No new eligible leads to export."); return; }
+      const safe = v => /^[\s]*[=+\-@]|^[\t\r\n]/.test(String(v??"")) ? "'"+String(v??"") : String(v??"");
+      const data = rows.map(lead => {
+        const f = getBusinessFields(lead);
+        return {Name:safe(lead.name),Country:safe(lead.country),City:safe(lead.city),Niche:safe(lead.niche),Address:safe(f.addresses.join("; ")),Email:safe(f.emails.join("; ")),Phone:safe(f.phones.join("; ")),Website:safe(lead.website),WhatsApp:safe(f.whatsapp),WhatsAppNumber:safe(f.whatsappNumbers.join("; ")),WhatsAppLink:safe(f.whatsappNumbers.map(n=>"https://wa.me/"+n.slice(1)).join("; ")),Chatbot:safe(f.chatbot),Status:safe(lead.status)};
+      });
+      const fileName = "Lead_Finder_Leads.csv";
+      const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(data));
+      await backendApi.post("/export-history",{fileName,fileType:"CSV",totalLeads:rows.length,leadIds:rows.map(r=>r._id)},config);
+      const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}));
+      const a=document.createElement("a");a.href=url;a.download=fileName;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setNotice(`Exported ${rows.length} new leads.`);
+    } catch(err) {setNotice(err.response?.data?.message || err.message || "Export failed.");}
+    finally {setExporting(false);}
+  };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-
-      {/* Dashboard Heading */}
-      <div className="flex flex-col justify-between gap-4 py-2 sm:flex-row sm:items-center">
-        <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#071B49] sm:text-3xl">
-          Dashboard
-        </h1>
-
-        <p className="mt-2 text-sm text-slate-500">
-          Manage your leads and discover new businesses.
-        </p>
+    <div className="lf-dashboard">
+      <div className="lf-welcome">
+        <div><h1>Welcome, {user?.name?.split(" ")[0] || "Guest"}</h1></div>
+        <div className="lf-toolbar">
+          {isAuthenticated && <label className="lf-btn lf-outline lf-import"><Upload size={17}/> Import<input type="file" accept=".csv,.xlsx,.xls" onChange={selectImport} disabled={importing} /></label>}
+          <button className="lf-btn lf-outline" type="button" onClick={exportCsv} disabled={exporting}><Download size={17}/> {exporting?"Exporting…":"Export CSV"}</button>
+          <button className="lf-btn lf-primary" type="button" onClick={openManual}><Plus size={18}/> Add lead</button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => navigate(isAuthenticated ? "/search" : "/login")}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#071B49] px-5 py-3 text-sm font-semibold text-white hover:opacity-90"
-        >
-          <Search size={18} />
-          Find Businesses
-          <ArrowUpRight size={16} />
-        </button>
-
       </div>
-
-      {/* Dashboard Error */}
-      {isAuthenticated && dashboardError && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
-
-          <p>{dashboardError}</p>
-
-          <button
-            type="button"
-            onClick={() => fetchDashboardData()}
-            disabled={dashboardLoading || !user}
-            className="mt-3 rounded-lg bg-[#071B49] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            Try Again
-          </button>
-
-        </div>
-      )}
-
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-        {stats.map((stat, index) => (
-          <StatCard
-            key={index}
-            title={stat.title}
-            value={isAuthenticated ? stat.value : "—"}
-          />
-        ))}
-
+      {notice && <p className="lf-notice" role="status">{notice}</p>}
+      {dashboardError && isAuthenticated && <p role="alert" className="lf-error">{dashboardError} <button onClick={()=>fetchDashboardData()} type="button" className="lf-btn lf-outline">Retry</button></p>}
+      <div className="lf-metrics">
+        {stats.map(({title,value,icon:Icon,color})=><div className="lf-metric" key={title}><span className={"lf-metric-icon lf-icon-"+color}><Icon size={24}/></span><div><p>{title}</p><strong>{!isAuthenticated || dashboardError || dashboardLoading ? "—" : value}</strong></div></div>)}
       </div>
-
-      {/* Recent Leads */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-
-        <div className="p-6 border-b border-gray-200 flex justify-between items-center flex-wrap gap-4">
-
-          <div>
-            <h2 className="text-xl font-bold text-[#071B49]">
-              Recent Leads
-            </h2>
-
-            <p className="text-sm text-gray-600 mt-1">
-              Your latest business leads.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              if (!isAuthenticated) {
-                navigate("/login", {
-                  state: { from: "/" },
-                });
-                return;
-              }
-
-              setFormError("");
-              setIsModalOpen(true);
-            }}
-            className="bg-[#071B49] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-blue-900 transition duration-300 disabled:opacity-50"
-          >
-            + Add Lead
-          </button>
-
-        </div>
-
-        {/* Google Places Information */}
-        {isAuthenticated && recentLeads.some(isGoogleLead) && (
-          <div className="border-b border-blue-100 bg-blue-50 px-6 py-3 text-sm text-[#071B49]">
-            Google Places business details can be
-            viewed using Load Business Details on
-            the My Leads page.
-          </div>
-        )}
-
-        {/* Database Leads */}
-        {!isAuthenticated ? (
-          <div className="text-center py-10 text-gray-500">
-            <p>Please login to view your business leads.</p>
-
-            <button
-              type="button"
-              onClick={() => navigate("/login", {
-                state: { from: "/" },
-              })}
-              className="mt-4 rounded-lg bg-[#071B49] px-6 py-3 font-semibold text-white"
-            >
-              Login to Continue
-            </button>
-          </div>
-        ) : dashboardLoading ? (
-          <div className="text-center py-10 text-gray-500">
-            Loading leads...
-          </div>
-
-        ) : dashboardError ? (
-          <div className="text-center py-10 text-gray-500">
-            Unable to load leads.
-          </div>
-
-        ) : tableData.length > 0 ? (
-          <div className="overflow-x-auto">
-
-            <ReusableTable
-              columns={columns}
-              data={tableData}
-            />
-
-          </div>
-
-        ) : (
-          <div className="text-center py-10 text-gray-500">
-            No leads found. Click Add Lead to
-            create your first lead.
-          </div>
-        )}
-
-      </div>
-
+      {isAuthenticated ? <LeadFinderSearch onLeadSaved={()=>fetchDashboardData()}/> : <div className="lf-panel lf-empty"><strong>Sign in to discover businesses</strong><button onClick={()=>navigate("/login")} className="lf-btn lf-primary">Sign in</button></div>}
+      <ReusableModal isOpen={!!importRows} onClose={()=>!importing && setImportRows(null)} title="Import businesses">
+        <p className="lf-muted">Ready to import {importRows?.length || 0} businesses as manual leads. Required columns: Name, Country, City, Niche. Duplicate checks are performed by the backend.</p>
+        <button className="lf-btn lf-primary mt-4" type="button" disabled={importing} onClick={importConfirmed}>{importing?"Importing…":"Confirm import"}</button>
+      </ReusableModal>
       {/* Add Manual Lead Modal */}
       <ReusableModal
         isOpen={isAuthenticated && isModalOpen}
@@ -553,8 +384,7 @@ function Dashboard() {
           {/* Manual Lead Information */}
           <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-[#071B49]">
             Add a business manually to your leads.
-            To find Google Places businesses, use
-            the Search Leads page.
+            To discover businesses, use Find businesses on the dashboard.
           </div>
 
           {/* Company Name */}

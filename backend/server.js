@@ -271,6 +271,8 @@ console.log(
 );
 
 // 404 Not Found Middleware
+app.use("/api/follow-ups", require("./routes/followUpRoutes"));
+
 app.use(notFound);
 
 // Global Error Handling Middleware

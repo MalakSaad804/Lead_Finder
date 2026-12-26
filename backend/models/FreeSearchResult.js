@@ -61,6 +61,10 @@ const freeSearchResultSchema = new mongoose.Schema(
       default: "",
     },
 
+    email: { type: String, default: "", trim: true },
+    emailSource: { type: String, default: null },
+    businessEmails: { type: [{ _id: false, email: String, pageUrl: String, verified: { type: Boolean, default: false } }], default: [] },
+    chatbotEvidenceUrl: { type: String, default: null },
     phone: {
       type: String,
       default: "",

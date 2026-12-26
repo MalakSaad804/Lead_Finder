@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Search, Download, Trash2, MapPin, FolderOpen, ExternalLink } from "lucide-react";
 import StatCard from "../Components/StatCard";
+import { getBusinessFields } from "../Components/DashboardResults";
 
 import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
@@ -207,15 +208,26 @@ function Leads() {
   const getExportData = (selectedLeads) => {
     return selectedLeads
       .filter((lead) => !isGoogleLead(lead))
-      .map((lead) => ({
+      .map((lead) => {
+        const fields = getBusinessFields(lead);
+        return {
         Name: safeExportValue(lead.name),
         Country: safeExportValue(lead.country),
         City: safeExportValue(lead.city),
         Niche: safeExportValue(lead.niche),
+        Address: safeExportValue(fields.addresses.join("; ")),
+        Email: safeExportValue(fields.emails.join("; ")),
+        Phone: safeExportValue(fields.phones.join("; ")),
+        Website: safeExportValue(lead.website),
+        WhatsApp: safeExportValue(fields.whatsapp),
+        WhatsAppNumber: safeExportValue(fields.whatsappNumbers.join("; ")),
+        WhatsAppLink: safeExportValue(fields.whatsappNumbers.map(n=>"https://wa.me/"+n.slice(1)).join("; ")),
+        Chatbot: safeExportValue(fields.chatbot),
         Status: safeExportValue(
           lead.status || "New Lead"
         ),
-      }));
+      };
+      });
   };
 
   // Download File
@@ -594,7 +606,7 @@ function Leads() {
         </div>
 
         <Link
-          to="/search"
+          to="/"
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#071B49] px-5 py-3 text-sm font-semibold text-white hover:opacity-90"
         >
           <Search size={18} />
@@ -1107,7 +1119,7 @@ function Leads() {
           <p className="mt-2 text-gray-500">
             You have no saved leads right now.
           </p>
-          <Link to="/search" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#071B49] px-5 py-3 text-sm font-semibold text-white"><Search size={17} /> Search Leads</Link>
+          <Link to="/" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#071B49] px-5 py-3 text-sm font-semibold text-white"><Search size={17} /> Search Leads</Link>
 
         </div>
       )}

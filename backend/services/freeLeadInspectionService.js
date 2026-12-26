@@ -1118,6 +1118,10 @@ const defaultResult = (
   latitude: null,
   longitude: null,
 
+  email: "",
+  emailSource: null,
+  businessEmails: [],
+  chatbotEvidenceUrl: null,
   businessPhones: [],
   businessAddresses: [],
   businessLocations: [],
@@ -1320,6 +1324,10 @@ const inspectBusiness = async (business) => {
     const primaryPhone =
       businessPhones[0] || null;
 
+    const businessEmails = (Array.isArray(inspection.businessEmails) ? inspection.businessEmails : [])
+      .filter(item => item && typeof item.email === "string" && isAllowedEvidenceUrl(item.pageUrl, finalWebsite))
+      .map(item => ({ email: item.email, pageUrl: item.pageUrl, verified: false }));
+
     const whatsappContacts =
       getPublishedWhatsAppContacts(
         business,
@@ -1433,6 +1441,10 @@ const inspectBusiness = async (business) => {
       website: finalWebsite,
 
       phone: primaryPhone?.number || "",
+      email: businessEmails[0]?.email || "",
+      emailSource: businessEmails[0]?.pageUrl || null,
+      businessEmails,
+      chatbotEvidenceUrl: inspection.chatbotEvidenceUrl && isAllowedEvidenceUrl(inspection.chatbotEvidenceUrl, finalWebsite) ? inspection.chatbotEvidenceUrl : null,
 
       address:
         locationValidation.address || "",

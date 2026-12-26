@@ -1,4 +1,3 @@
-
 import {
   Routes,
   Route,
@@ -8,7 +7,7 @@ import {
 import MainLayout from "./layouts/MainLayout";
 
 import Dashboard from "./pages/Dashboard";
-import Search from "./pages/Search";
+import WorkspaceTools from "./pages/WorkspaceTools";
 import Leads from "./pages/Leads";
 import History from "./pages/History";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -39,8 +38,13 @@ function App() {
           >
             <Route
               path="search"
-              element={<Search />}
+              element={<Navigate to="/" replace />}
             />
+
+            <Route path="scoring" element={<WorkspaceTools key="scoring" mode="scoring"/>}/>
+            <Route path="follow-ups" element={<WorkspaceTools key="followups" mode="followups"/>}/>
+            <Route path="analytics" element={<WorkspaceTools key="analytics" mode="analytics"/>}/>
+            <Route path="settings" element={<WorkspaceTools key="settings" mode="settings"/>}/>
 
             <Route
               path="leads"
