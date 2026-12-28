@@ -178,13 +178,29 @@ const sameOrChild = (host, base) =>
 const contactPattern =
   /(?:get[\s_-]*in[\s_-]*touch|reach[\s_-]*us|help|contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
 
-// Human support claims
-const humanClaim =
-  /(?:chat|speak|talk|connect)\s+(?:directly\s+)?(?:with|to)\s+(?:a\s+|our\s+)?(?:real\s+)?(?:human|person|agent|staff)|(?:human|live)\s+(?:agent|support)|(?:ÙØ±ÙŠÙ‚Ù†Ø§|Ù…ÙˆØ¸Ù|Ù…Ù…Ø«Ù„ Ø®Ø¯Ù…Ø© Ø§Ù„Ø¹Ù…Ù„Ø§Ø¡)/i;
 
-// Automated support claims
-const automatedClaim =
-  /(?:automated\s+(?:reply|response|assistant|chat)|(?:AI|virtual)\s+(?:assistant|agent)|chatbot|Ø±Ø¯\s*Ø¢Ù„ÙŠ|Ù…Ø³Ø§Ø¹Ø¯\s*(?:Ø§ÙØªØ±Ø§Ø¶ÙŠ|Ø¢Ù„ÙŠ)|Ø±ÙˆØ¨ÙˆØª\s*Ù…Ø­Ø§Ø¯Ø«Ø©)/i;
+// WhatsApp operation claims from explicitly published link labels.
+
+const humanClaim = /\b(?:human\s+(?:agent|support|operator|assistant)|live\s+(?:agent|person|support)|manual\s+(?:reply|replies|response|responses|support|operation)|(?:chat|speak|talk|connect)\s+(?:directly\s+)?(?:with|to)\s+(?:(?:a|an|our|real|live|actual)\s+){0,3}(?:human|person|staff))\b/i;
+
+const automatedClaim = /\b(?:automated\s+(?:reply|replies|response|responses|assistant|chat|support|messages?)|auto[ -]?repl(?:y|ies)|(?:ai|virtual)\s+(?:assistant|agent|bot|chatbot)|chatbot|whatsapp\s+bot)\b/i;
+
+const negativeHuman = /\b(?:no|not|without|instead of|rather than|do not)\s+(?:(?:use|using|have|offer|a|an|any|real|live|actual|our|handled by|answered by)\s+){0,4}(?:human|person|staff|team|agent|manual)\b/i;
+
+const negativeBot = /\b(?:no|not|without|instead of|rather than|do not)\s+(?:(?:use|using|have|offer|a|an|any)\s+){0,4}(?:chatbot|bot|automated|auto[ -]?repl\w*|ai|virtual)\b/i;
+
+function detectOperationClaim(context) {
+  const manual = humanClaim.test(context) && !negativeHuman.test(context);
+  const automated = automatedClaim.test(context) && !negativeBot.test(context);
+
+  return manual && automated
+    ? "conflicting_claim"
+    : manual
+      ? "manual_claim"
+      : automated
+        ? "automated_claim"
+        : "unknown";
+}
 
 // Analyze Website Page
 function analyzePage(html, pageUrl, countryCode) {
@@ -251,13 +267,7 @@ function analyzePage(html, pageUrl, countryCode) {
           .join(" ")
           .slice(0, 300);
 
-        const manual = humanClaim.test(context);
-
-        const automated =
-          automatedClaim.test(context) &&
-          !/\b(?:not|no|without)\s+(?:an?\s+)?(?:automated|chatbot|bot|AI|virtual)/i.test(
-            context
-          );
+        const operationClaim = detectOperationClaim(context);
 
         links.push({
           number,
@@ -269,19 +279,11 @@ function analyzePage(html, pageUrl, countryCode) {
 
           source: "published_link",
 
-          operationClaim:
-            manual && automated
-              ? "conflicting_claim"
-              : manual
-                ? "manual_claim"
-                : automated
-                  ? "automated_claim"
-                  : "unknown",
-
-          excerpt:
-            manual || automated
-              ? context
-              : null,
+          operationClaim,
+          excerpt: operationClaim !== "unknown" ? context : null,
+          operationEvidence: operationClaim !== "unknown"
+            ? [{ claim: operationClaim, excerpt: context, pageUrl }]
+            : [],
         });
       }
 
@@ -443,7 +445,7 @@ function summarizeEvidence(pages, complete) {
     summarizeBusinessContactEvidence(
       pages.filter(page => !page.optedOut)
     );
-  const contacts = pages.flatMap(
+  const contacts = pages.filter(page => !page.optedOut).flatMap(
     (page) => page.whatsappContacts
   );
 
@@ -471,6 +473,10 @@ function summarizeEvidence(pages, complete) {
     ) {
       old.operationClaim = "conflicting_claim";
       old.excerpt = null;
+      old.operationEvidence = [
+        ...(old.operationEvidence || []),
+        ...(contact.operationEvidence || []),
+      ].slice(0,6);
     }
   }
 

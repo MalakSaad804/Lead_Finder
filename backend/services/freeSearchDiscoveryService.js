@@ -24,6 +24,9 @@ async function discoverFreeSearchBusinesses({
   limit = 10,
   preferWhatsApp = false,
   maxSearchRequests = 2,
+  queryOffset = 0,
+  excludedDomains = [],
+  webOnly = false,
 }) {
   const safeLimit = Math.min(
     50,
@@ -38,12 +41,14 @@ async function discoverFreeSearchBusinesses({
     limit: safeLimit,
     preferWhatsApp,
     maxSearchRequests,
+    queryOffset,
+    excludedDomains,
   };
 
   const responses = await Promise.allSettled([
-    searchFreeBusinesses(filters),
-    discoverWikidataBusinesses(filters),
-    discoverWebBusinesses(filters),
+    webOnly ? Promise.resolve({ businesses: [] }) : searchFreeBusinesses(filters),
+    webOnly ? Promise.resolve({ businesses: [] }) : discoverWikidataBusinesses(filters),
+    maxSearchRequests > 0 ? discoverWebBusinesses(filters) : Promise.resolve({ businesses: [] }),
   ]);
 
   const results = responses.map((response) =>
@@ -58,7 +63,7 @@ async function discoverFreeSearchBusinesses({
   const partial = responses.some(
     (response) =>
       response.status === "rejected" ||
-      response.value?.success === false
+      response.value?.success === false || response.value?.partial === true
   );
 
   return {
@@ -71,7 +76,9 @@ async function discoverFreeSearchBusinesses({
     localBusinesses: results[0].length,
     onlineBusinesses: results[1].length + results[2].length,
     webBusinesses: results[2].length,
-    webWarning: responses[2].status === "rejected" ? "Web search request failed." : responses[2].value?.success === false ? responses[2].value.message : "",
+    webRequests: responses[2].status === "fulfilled" ? responses[2].value?.requestsUsed || 0 : maxSearchRequests,
+    webBlocked: responses[2].status === "rejected" || responses[2].value?.webBlocked === true,
+    webWarning: responses[2].status === "rejected" ? "Web search request failed." : responses[2].value?.success === false ? responses[2].value.message : responses[2].value?.warning || "",
     partial,
     businesses,
     message: businesses.length

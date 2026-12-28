@@ -30,6 +30,8 @@ function MultiCityDropdown({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(200);
+  useEffect(() => setVisibleLimit(200), [query, cityRecords, isOpen]);
 
   const dropdownRef = useRef(null);
   const searchRef = useRef(null);
@@ -46,18 +48,33 @@ function MultiCityDropdown({
 
   // Search cities
   const filteredCities = useMemo(() => {
-    const search = query.trim().toLowerCase();
+    if (!allowCustom) {
+      const search = query.trim().toLowerCase();
+
+      return cityRecords
+        .filter(city => String(city.name || "").toLowerCase().includes(search))
+        .sort((a,b) => String(a.name).localeCompare(String(b.name)));
+    }
+
+    const normalize = value => String(value || "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu,"")
+      .toLowerCase()
+      .trim();
+
+    const search = normalize(query);
+
+    const rank = name => !search ? 0 :
+      name === search ? 2 : name.startsWith(search) ? 1 : 0;
 
     return cityRecords
-      .filter((city) =>
-        String(city.name || "")
-          .toLowerCase()
-          .includes(search)
-      )
-      .sort((a, b) =>
+      .filter(city => normalize(city.name).includes(search))
+      .sort((a,b) =>
+        rank(normalize(b.name)) - rank(normalize(a.name)) ||
+        (Number(b.population) || 0) - (Number(a.population) || 0) ||
         String(a.name).localeCompare(String(b.name))
       );
-  }, [cityRecords, query]);
+  }, [cityRecords, query, allowCustom]);
 
   // Reset when country changes
   useEffect(() => {
@@ -364,7 +381,7 @@ function MultiCityDropdown({
 
               </div>
             ) : (
-              (allowCustom ? filteredCities.slice(0, 200) : filteredCities).map((city) => {
+              (allowCustom ? filteredCities.slice(0, visibleLimit) : filteredCities).map((city) => {
                 const selected =
                   selectedCity?.geonameId ===
                   city.geonameId;
@@ -431,7 +448,15 @@ function MultiCityDropdown({
               text-[10px] text-black/45
             "
           >
-            {allowCustom && filteredCities.length > 200 && <p>Type a city name to find more matches.</p>}
+            {allowCustom && filteredCities.length > visibleLimit && (
+      <button
+        type="button"
+        className="mb-2 block w-full rounded-lg border border-[#071B49]/15 px-3 py-2 text-xs font-semibold text-[#071B49]"
+        onClick={() => setVisibleLimit(n => n + 200)}
+      >
+        Show more cities ({Math.min(visibleLimit, filteredCities.length)} of {filteredCities.length})
+      </button>
+    )}
             {dataSource === "GeoNames" ? <>City data by{" "}
             <a
               href="https://www.geonames.org/"

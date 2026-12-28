@@ -47,7 +47,7 @@ function toRecords(items) {
     const key = name.toLocaleLowerCase();
     if (!records.has(key)) records.set(key, {
       // UI-only identity: never used as a GeoNames ID or included in free job payloads.
-      geonameId: "free:" + key, name, admin1: item?.admin1 || "",
+      geonameId: "free:" + key, name, admin1: item?.admin1 || "", population: Number(item?.population) || 0,
     });
   }
   return [...records.values()].sort((a,b) => a.name.localeCompare(b.name));
@@ -70,9 +70,26 @@ export function useWorldwideCities(country, code, configured) {
     async function load() {
       let records = [];
       let source = "";
+
+      try {
+        const response = await backendApi.get(
+          "/markets/" + code + "/free-cities",
+          { signal, timeout: 30000 }
+        );
+
+        if (response.data?.success && Array.isArray(response.data.data)) {
+          records = toRecords(response.data.data);
+          if (records.length) source = "GeoNames";
+        }
+      } catch {
+        // Keep existing fallback.
+      }
+
+      if (signal.aborted) return;
       const names = [...new Set([country, providerAliases[code]].filter(Boolean))];
       for (const name of names) {
         if (signal.aborted) return;
+        if (records.length) break;
         try {
           const response = await backendApi.post("/countries/cities", { country: name }, { signal, timeout: 20000 });
           if (!response.data?.error && Array.isArray(response.data?.data)) {

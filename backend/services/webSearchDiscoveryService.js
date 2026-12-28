@@ -1,4 +1,4 @@
-﻿const axios = require("axios");
+const axios = require("axios");
 
 // ========================================
 // SEARCH CONFIGURATION
@@ -6,7 +6,7 @@
 
 const MAX_LEADS = 50;
 const MAX_SEARCH_RESULTS = 20;
-const MAX_SEARCH_REQUESTS = 2;
+const MAX_SEARCH_REQUESTS = 6;
 const SEARCH_TIMEOUT = 30000;
 
 // ========================================
@@ -189,6 +189,7 @@ const CITY_ALIAS_GROUPS = [
 // ========================================
 
 const NICHE_TERMS = {
+  bank: ["bank", "banking", "bank branch", "commercial bank", "credit union", "retail banking"],
   "dental clinic": ["dental clinic", "dentist", "dental practice", "dentistry"],
   "medical center": ["medical center", "medical centre", "medical clinic"],
   "auto repair": ["auto repair", "car repair", "auto mechanic", "vehicle servicing", "motor services"],
@@ -565,55 +566,72 @@ function getRelevance({
 // BUILD SEARCH QUERIES
 // ========================================
 
-function buildSearchQueries({
-  country,
-  city,
-  niche,
-  preferWhatsApp = false,
-}) {
-  const aliases = getCityAliases(city);
+function buildSearchQueries({ country, city, niche, preferWhatsApp = false }) {
+  const local = localNicheTerms(niche, country);
   const terms = getNicheTerms(niche);
 
-  const primaryCity = city;
-  const secondaryCity = aliases.find(alias =>
-    normalizeMatch(alias) !== normalizeMatch(city)
+  const a = terms[0] || niche;
+  const b = local[0] || terms[1] || niche;
+  const c = terms[2] || terms[1] || niche;
+  const d = local[1] || terms[3] || c;
+
+  const alt = getCityAliases(city).find(x =>
+    normalizeMatch(x) !== normalizeMatch(city)
   ) || city;
-  const primaryNiche = terms[0] || niche;
-  const secondaryNiche = localNicheTerms(niche, country)[0] || (normalizeMatch(niche) === "clinics" &&
-    normalizeMatch(country) === "united kingdom" ? "GP surgery" : terms[1] || niche);
 
-  if (preferWhatsApp && /^(United States|United States of America|USA|US|United Kingdom|UK|GB)$/i.test(country)) {
-    const market = /^(United Kingdom|UK|GB)$/i.test(country) ? "UK" : "USA";
-    return [
-      `${primaryNiche} "${primaryCity}" ${market} WhatsApp contact -jobs -directory -listing`,
-      `${secondaryNiche} "${secondaryCity}" ${market} contact -jobs -directory -listing`,
-    ];
-  }
+  const region = normalizeMatch(country) === "united kingdom" ? "UK" :
+    normalizeMatch(country) === "united states" ? "USA" : country;
 
-  if (preferWhatsApp) {
-    return [
-      `${primaryNiche} in ${primaryCity}, ${country} WhatsApp contact official website -directory -listing`,
-      `${secondaryNiche} in ${secondaryCity}, ${country} contact website -directory -listing`,
-    ];
-  }
+  const location = city + ", " + country;
+  const alternate = alt + ", " + region;
 
-  // Do not force a WhatsApp term on both discovery requests:
-  // inspection, not search keywords, determines whether a number is published.
-  return [
-    `${primaryNiche} in ${primaryCity}, ${country} -directory -listing`,
-    `${secondaryNiche} ${secondaryCity} ${country} contact website -directory -listing`,
+  const queries = preferWhatsApp ? [
+    a + " " + location + " WhatsApp contact",
+    b + " " + alternate + " contact website",
+    c + " " + location + " WhatsApp message",
+    d + " " + alternate + " chat via WhatsApp",
+    a + " " + alternate + " appointment WhatsApp",
+    b + " " + location + " business contact",
+  ] : [
+    a + " " + location,
+    b + " " + alternate + " contact",
+    c + " " + location + " website",
+    d + " " + alternate + " business",
+    a + " " + alternate + " contact us",
+    b + " " + location + " services",
   ];
+
+  return [...new Set(queries)];
 }
 
 // ========================================
 // TAVILY SEARCH REQUEST
 // ========================================
 
-async function searchTavily(query) {
+async function searchTavily(query, country) {
+  const market = normalizeMatch(country);
+
+  const aliases = {
+    usa: "united states",
+    us: "united states",
+    uk: "united kingdom",
+    gb: "united kingdom",
+    uae: "united arab emirates",
+    "united states of america": "united states",
+    turkiye: "turkey"
+  };
+
+  const supported = new Set(
+    ("united states|united kingdom|pakistan|india|afghanistan|australia|canada|ireland|germany|france|spain|italy|netherlands|belgium|switzerland|austria|portugal|poland|sweden|norway|denmark|finland|united arab emirates|saudi arabia|qatar|bahrain|kuwait|oman|egypt|jordan|turkey|malaysia|singapore|japan|china|taiwan|south korea|thailand|indonesia|philippines|vietnam|bangladesh|sri lanka|nepal|south africa|kenya|nigeria|brazil|mexico|argentina|chile|colombia|new zealand").split("|")
+  );
+
+  const boost = aliases[market] || market;
   const response = await axios.post(
     "https://api.tavily.com/search",
     {
       query,
+      topic: "general",
+      ...(supported.has(boost) ? { country: boost } : {}),
 
       search_depth: "basic",
       auto_parameters: false,
@@ -796,6 +814,8 @@ async function discoverWebBusinesses({
   limit = 10,
   preferWhatsApp = false,
   maxSearchRequests = 2,
+  queryOffset = 0,
+  excludedDomains = [],
 }) {
   // Check Tavily configuration
   if (
@@ -806,6 +826,8 @@ async function discoverWebBusinesses({
       success: false,
 
       message: "Web search is not configured.",
+      requestsUsed: 0,
+      webBlocked: true,
 
       businesses: [],
     };
@@ -862,6 +884,13 @@ async function discoverWebBusinesses({
   const queries = buildSearchQueries(filters);
 
   const candidates = new Map();
+  const excluded = new Set(excludedDomains);
+  const offset = Math.max(0, Math.floor(Number(queryOffset) || 0));
+  const count = Math.max(0, Math.min(MAX_SEARCH_REQUESTS, Math.floor(Number(maxSearchRequests) || 0)));
+
+  if (!count || offset >= queries.length) {
+    return { success: true, businesses: [], total: 0, requestsUsed: 0 };
+  }
 
   let requests = 0;
   let successfulRequests = 0;
@@ -869,15 +898,11 @@ async function discoverWebBusinesses({
   let rejected = 0;
   let lastError = null;
 
-  // Maximum two basic search requests
-  for (const query of queries.slice(
-    0,
-    Math.min(MAX_SEARCH_REQUESTS, Math.max(1, Number(maxSearchRequests) || 2))
-  )) {
+  for (const query of queries.slice(offset, offset + count)) {
     try {
       requests += 1;
 
-      const results = await searchTavily(query);
+      const results = await searchTavily(query, cleanCountry);
 
       successfulRequests += 1;
       received += results.length;
@@ -888,7 +913,7 @@ async function discoverWebBusinesses({
           filters
         );
 
-        if (!candidate) {
+        if (!candidate || excluded.has(candidate.domain)) {
           rejected += 1;
           continue;
         }
@@ -943,12 +968,17 @@ async function discoverWebBusinesses({
     }
   }
 
+  const statusCode = lastError?.response?.status;
+  const webBlocked = [400,401,403,429,432].includes(statusCode);
+
   // Handle failed search requests
   if (successfulRequests === 0) {
-    const status = lastError?.response?.status;
+    const status = statusCode;
 
     return {
       success: false,
+      requestsUsed: requests,
+      webBlocked,
 
       message:
         status === 429 || status === 432
@@ -991,6 +1021,9 @@ async function discoverWebBusinesses({
     success: true,
 
     partial: Boolean(lastError),
+    requestsUsed: requests,
+    webBlocked,
+    warning: webBlocked ? "Web search unavailable or quota reached." : lastError ? "Some web requests failed." : "",
 
     total: businesses.length,
 

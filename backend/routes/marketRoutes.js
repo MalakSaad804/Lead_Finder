@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 
 const protect = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
@@ -63,6 +63,46 @@ router.get(
   protect,
   authorizeRoles("admin", "user"),
   getCityRegions
+);
+
+
+router.get(
+  "/:countryCode/free-cities",
+  protect,
+  authorizeRoles("admin", "user"),
+  async (req,res) => {
+    const {
+      getFreeCityCatalog,
+      countryInfo
+    } = require("../services/nearbyCityService");
+
+    const code = String(
+      req.params.countryCode || ""
+    ).toUpperCase();
+
+    if (!/^[A-Z]{2}$/.test(code) || !countryInfo(code)) {
+      return res.status(400).json({
+        success:false,
+        message:"Invalid country code."
+      });
+    }
+
+    try {
+      const data = await getFreeCityCatalog(code);
+
+      return res.json({
+        success:true,
+        source:"GeoNames",
+        totalCities:data.length,
+        data
+      });
+    } catch {
+      return res.status(503).json({
+        success:false,
+        message:"City catalog temporarily unavailable."
+      });
+    }
+  }
 );
 
 module.exports = router;

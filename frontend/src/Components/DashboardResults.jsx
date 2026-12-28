@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Mail, Phone, MapPin, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 
 const arr = value => Array.isArray(value) ? value : value ? [value] : [];
@@ -33,6 +33,103 @@ export function getBusinessFields(place = {}, evidence = {}) {
   return { addresses, emails, phones, whatsappNumbers, whatsapp, chatbot };
 }
 
+export const whatsappOperationLabel = type => ({
+      manual: "Manual claim",
+      automated: "Automated claim",
+      conflicting: "Mixed claims",
+      unknown: "Unknown",
+      none: "No WhatsApp"
+    }[type] || "Unknown");
+
+export function getWhatsAppOperation(
+  place = {},
+  evidence = {},
+  fields = getBusinessFields(place,evidence)
+) {
+  const numbers = new Map(
+    fields.whatsappNumbers.map(n => [n, []])
+  );
+
+  const types = {
+    manual_claim:"manual",
+    automated_claim:"automated",
+    conflicting_claim:"conflicting"
+  };
+
+  function add(number, claim, excerpt, pageUrl) {
+    const n = whatsappNumber(number);
+    const url = safeWebsite(pageUrl);
+    const type = types[claim];
+    const text = String(excerpt || "").trim().slice(0,500);
+
+    if (
+      !numbers.has(n) ||
+      !url ||
+      !["manual","automated","conflicting"].includes(type) ||
+      (!text && type !== "conflicting")
+    ) return;
+
+    const entries = numbers.get(n);
+
+    if (!entries.some(e =>
+      e.type === type && e.url === url && e.excerpt === text
+    )) {
+      entries.push({type,url,excerpt:text});
+    }
+  }
+
+  for (const source of [place,place.evidence,evidence].filter(Boolean)) {
+    for (const contact of [
+      ...arr(source.whatsappContacts),
+      ...arr(source.contacts)
+    ]) {
+      if (!contact || typeof contact !== "object") continue;
+
+      const n = contact.number || contact.link;
+
+      add(n,contact.operationClaim,contact.excerpt,contact.pageUrl);
+
+      for (const item of arr(contact.operationEvidence)) {
+        if (item && typeof item === "object") {
+          add(n,item.claim,item.excerpt,item.pageUrl);
+        }
+      }
+    }
+
+    add(
+      source.whatsappNumber || source.whatsappLink,
+      source.whatsappOperationClaim,
+      source.whatsappClaimExcerpt,
+      source.whatsappEvidenceUrl
+    );
+  }
+
+  const classify = entries => {
+    const found = new Set(entries.map(e=>e.type).filter(
+      t=>["manual","automated","conflicting"].includes(t)
+    ));
+
+    return found.has("conflicting") || found.size > 1
+      ? "conflicting"
+      : found.has("manual")
+        ? "manual"
+        : found.has("automated")
+          ? "automated"
+          : "unknown";
+  };
+
+  const contacts = [...numbers].map(([number,entries]) => ({
+    number,
+    type:classify(entries),
+    evidence:entries
+  }));
+
+  return {
+    type: contacts.length ? classify(contacts) : "none",
+    contacts
+  };
+}
+
 export default function BusinessResultsTable({children}) {
   return <div className="lf-business-table" role="table" aria-label="Discovered businesses">
     <div className="lf-business-grid lf-table-head" role="row">{["Business","Location","Phone","Email","Website","WhatsApp","Chatbot","Action"].map(t=><div role="columnheader" key={t}>{t}</div>)}</div>
@@ -47,6 +144,7 @@ function Status({value}) {
 export function BusinessResultRow({place, evidence, details, children}) {
   const [expanded,setExpanded] = useState(false);
   const f = getBusinessFields(place,evidence);
+  const operation = getWhatsAppOperation(place,evidence,f);
   const website = safeWebsite(place.website);
   const query = [place.name, f.addresses[0], place.city, place.country].filter(Boolean).join(", ");
   const map = query ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query) + ((place.googlePlaceId || (place.source === "Google Places" && place.id)) ? "&query_place_id=" + encodeURIComponent(place.googlePlaceId || place.id) : "") : "";
@@ -76,7 +174,8 @@ export function BusinessResultRow({place, evidence, details, children}) {
         {website ? <a href={website} target="_blank" rel="noopener noreferrer">{new URL(website).hostname.replace(/^www\./i, "")} <ExternalLink size={12}/></a> : <small>â€”</small>}
       </div>
       <div role="cell" data-label="WhatsApp"><Status value={f.whatsapp}/>
-        {f.whatsappNumbers.length ? f.whatsappNumbers.slice(0,2).map(n=><div key={n} className="lf-wa-number"><span>{n}</span><a href={"https://wa.me/"+n.slice(1)} target="_blank" rel="noreferrer">Open WhatsApp <ExternalLink size={12}/></a></div>) : <small>No published number</small>}
+        {f.whatsappNumbers.length > 0 && <small><span className="lf-chip" title="Published website claim, not independently verified">{whatsappOperationLabel(operation.type)}</span></small>}
+        {f.whatsappNumbers.length ? f.whatsappNumbers.slice(0,2).map(n=><div key={n} className="lf-wa-number"><span>{n}</span>{f.whatsappNumbers.length > 1 && <small>{whatsappOperationLabel(operation.contacts.find(c=>c.number===n)?.type)}</small>}<a href={"https://wa.me/"+n.slice(1)} target="_blank" rel="noreferrer">Open WhatsApp <ExternalLink size={12}/></a></div>) : <small>No published number</small>}
         {f.whatsappNumbers.length>2 && <small>More in details</small>}
       </div>
       <div role="cell" data-label="Chatbot"><Status value={f.chatbot}/>{place.chatbotName && <small>{place.chatbotName}</small>}</div>
@@ -85,7 +184,30 @@ export function BusinessResultRow({place, evidence, details, children}) {
         {details && <button className="lf-details-btn" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded} type="button">{expanded ? "Hide details" : "View evidence"} {expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</button>}
       </div>
     </div>
-    {expanded && <div className="lf-evidence">{details}<p className="lf-muted">Published contact details, identity and map location are not independently verified.</p></div>}
+    {expanded && <div className="lf-evidence">{details}
+      {operation.contacts.some(c=>c.evidence.length>0) && <div className="mt-3">
+        <strong>WhatsApp operation evidence</strong>
+
+        {operation.contacts.filter(c=>c.evidence.length>0).map(c=>
+          <div key={c.number} className="mt-2">
+            <small>{c.number} ? {whatsappOperationLabel(c.type)}</small>
+
+            {c.evidence.map((item,i)=>
+              <p key={i} className="lf-muted">
+                {item.excerpt && <span>{item.excerpt} ? </span>}
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  Evidence page
+                </a>
+              </p>
+            )}
+          </div>
+        )}
+
+        <p className="lf-muted">
+          A published claim does not prove actual human or automated operation.
+        </p>
+      </div>}
+      <p className="lf-muted">Published contact details, identity and map location are not independently verified.</p></div>}
   </div>;
 }
 

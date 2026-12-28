@@ -330,7 +330,66 @@ async function nearbyCities(country,city){
     }
 }
 
+// Worldwide free city catalog.
+const cityCatalogCache = new Map();
+const cityCatalogPending = new Map();
+
+async function getFreeCityCatalog(country) {
+    const code = countryInfo(country);
+    if (!code) return [];
+
+    if (cityCatalogCache.has(code)) {
+        const cities = cityCatalogCache.get(code);
+        cityCatalogCache.delete(code);
+        cityCatalogCache.set(code,cities);
+        return cities;
+    }
+
+    if (cityCatalogPending.has(code)) {
+        return cityCatalogPending.get(code);
+    }
+
+    if (cityCatalogPending.size >= 2) {
+        throw Error("City catalog busy");
+    }
+
+    const task = (async () => {
+        const rows = await readCountry(code);
+        const unique = new Map();
+
+        for (const row of rows) {
+            const key = clean(row.name);
+            const old = unique.get(key);
+
+            if (!key || (old && old.population >= row.population)) continue;
+
+            unique.set(key,{
+                name:row.name,
+                population:row.population
+            });
+        }
+
+        const cities = [...unique.values()].sort(
+            (a,b)=>a.name.localeCompare(b.name)
+        );
+
+        if (cities.length) {
+            if (cityCatalogCache.size >= 6) {
+                cityCatalogCache.delete(cityCatalogCache.keys().next().value);
+            }
+
+            cityCatalogCache.set(code,cities);
+        }
+
+        return cities;
+    })().finally(()=>cityCatalogPending.delete(code));
+
+    cityCatalogPending.set(code,task);
+    return task;
+}
+
 module.exports={
+    getFreeCityCatalog,
     countryInfo,
     nearbyCities,
     distance,

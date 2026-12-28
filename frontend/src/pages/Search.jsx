@@ -1,4 +1,4 @@
-import BusinessResultsTable, { BusinessResultRow, getBusinessFields, safeWebsite } from "../Components/DashboardResults";
+import BusinessResultsTable, { BusinessResultRow, getBusinessFields, getWhatsAppOperation, safeWebsite } from "../Components/DashboardResults";
 import { Search as SearchIcon, ChevronDown, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import LeadCountSelector from "../Components/LeadCountSelector";
 import SearchJobProgress from "../Components/SearchJobProgress";
@@ -22,7 +22,7 @@ const FREE_LIMITS = [1,3,5,10,20,30,50];
 
 const DEFAULT_RESULT_FILTERS = {
   whatsapp: false, websiteRequired: false, withoutWebsite: false,
-  withoutChatbot: false, manualWhatsApp: false, hideExported: false,
+  withoutChatbot: false, whatsappOperation: "", hideExported: false,
   address: false, email: "",
 };
 
@@ -31,7 +31,7 @@ const RESULT_FILTER_OPTIONS = [
   ["websiteRequired", "Website required", "Show businesses with a website."],
   ["withoutWebsite", "Only businesses without a website", "Show records with no website found. Free website discovery may return none."],
   ["withoutChatbot", "No detected chatbot", "Require a completed inspection with no known widget detected in static pages."],
-  ["manualWhatsApp", "Human WhatsApp support only", "Require a published human-support claim. Actual manual operation is not independently verified."],
+  ["whatsappOperation", "WhatsApp operation type", "Filter by published manual, automated, mixed or unknown support claims."],
   ["hideExported", "Hide previously exported leads", "Exclude matching saved businesses from CSV and XLSX export history."],
   ["address", "Address available", "Require a published business address."],
   ["email", "Email availability", "Show all, with a published email, or with no email found."],
@@ -71,15 +71,6 @@ function publishedWhatsApp(place, fields) {
     || contacts.some(c => c?.number && safeWebsite(c?.pageUrl))
     || (place.whatsappFound === true && /^https?:\/\/(?:wa\.me|(?:api|web)\.whatsapp\.com)\//i.test(place.whatsappLink || "")));
 }
-function humanWhatsAppClaim(place, fields) {
-  if (!publishedWhatsApp(place,fields)) return false;
-  if ((place.whatsappTypeVerified === true || place.evidence?.whatsappTypeVerified === true)
-      && normalizedText(place.whatsappType || place.evidence?.whatsappType) === "manual") return true;
-  const claim = normalizedText(place.whatsappOperationClaim || place.evidence?.whatsappOperationClaim);
-  const excerpt = String(place.whatsappClaimExcerpt || place.evidence?.whatsappClaimExcerpt || "").trim();
-  // Match positive human/manual claims only, never unknown or automation claims.
-  return Boolean(excerpt && /^(?:human|manual)(?:[_ -](?:support|staff|agent|operated|operation|reply|response|confirmed|claim|claimed))*$/.test(claim));
-}
 function matchesResultFilters(place, fields, filters, exportedKeys) {
   const hasSite = Boolean(safeWebsite(place.website));
   const widgetStatus = place.chatWidgetStatus || place.evidence?.chatWidgetStatus;
@@ -87,7 +78,7 @@ function matchesResultFilters(place, fields, filters, exportedKeys) {
     && (!filters.websiteRequired || hasSite)
     && (!filters.withoutWebsite || !hasSite)
     && (!filters.withoutChatbot || (hasSite && place.inspectionStatus === "Completed" && place.chatbotFound !== true && widgetStatus === "not_detected_static"))
-    && (!filters.manualWhatsApp || humanWhatsAppClaim(place,fields))
+    && (!filters.whatsappOperation || (publishedWhatsApp(place,fields) && getWhatsAppOperation(place,{},fields).type === filters.whatsappOperation))
     && (!filters.hideExported || !businessKeys(place).some(key => exportedKeys.has(key)))
     && (!filters.address || fields.addresses.length > 0)
     && (!filters.email || (filters.email === "yes" ? fields.emails.length > 0 : fields.emails.length === 0));
@@ -726,7 +717,7 @@ function Search({ onLeadSaved } = {}) {
         niche: filters.niche,
         requestedLeads: freeLimit,
         locationMode: smartSupported ? locationMode : "exact",
-        preferWhatsApp: Boolean(resultFilters.whatsapp || resultFilters.manualWhatsApp),
+        preferWhatsApp: Boolean(resultFilters.whatsapp || resultFilters.whatsappOperation),
       });
 
       return;
@@ -1139,7 +1130,19 @@ function Search({ onLeadSaved } = {}) {
               <div className="lf-filter-grid">
                 {RESULT_FILTER_OPTIONS.map(([key,label,description])=><label key={key} className="lf-filter-option">
                   <span className="lf-filter-copy"><strong>{label}</strong><small>{description}</small></span>
-                  {key === "email" ? <select className="lf-email-filter" aria-label={label} value={resultFilters.email} onChange={e=>setResultFilter(key,e.target.value)}><option value="">All</option><option value="yes">Yes</option><option value="no">No</option></select> : <>
+                  {key === "email" ? <select className="lf-email-filter" aria-label={label} value={resultFilters.email} onChange={e=>setResultFilter(key,e.target.value)}><option value="">All</option><option value="yes">Yes</option><option value="no">No</option></select> : key === "whatsappOperation" ?
+                  <select
+                    className="lf-email-filter"
+                    aria-label={label}
+                    value={resultFilters.whatsappOperation}
+                    onChange={e=>setResultFilter(key,e.target.value)}
+                  >
+                    <option value="">All</option>
+                    <option value="manual">Manual</option>
+                    <option value="automated">Automated</option>
+                    <option value="conflicting">Mixed</option>
+                    <option value="unknown">Unknown</option>
+                  </select> : <>
                     <input type="checkbox" role="switch" aria-label={label} checked={resultFilters[key]} onChange={e=>setResultFilter(key,e.target.checked)}/>
                     <span className="lf-switch-track" aria-hidden="true"/>
                   </>}

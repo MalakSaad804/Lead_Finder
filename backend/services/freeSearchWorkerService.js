@@ -1,4 +1,4 @@
-﻿
+
 const crypto = require("crypto");
 
 const FreeSearchJob = require("../models/FreeSearchJob");
@@ -545,9 +545,18 @@ const processJob = async (job) => {
     let total = 0;
     let coverageNote = "";
     const discoveryWarnings = [];
-    async function discoverCity(city, count, maxSearchRequests=2) {
+    let webBudget = 6;
+    let webBlocked = false;
+    let exactOffset = 0;
+    async function discoverCity(city, count, maxSearchRequests=2, webOnly=false) {
       if (!(await isJobActive(job))) return null;
-      searchedCities.push(city);
+      if (!searchedCities.includes(city)) searchedCities.push(city);
+      const requestCap = webBlocked ? 0 : Math.min(webBudget,maxSearchRequests);
+      const queryOffset = webOnly ? exactOffset : 0;
+      const excludedDomains = [
+        ...acceptedDomains,
+        ...[...attempted].filter(x=>x.endsWith("|"+city)).map(x=>x.split("|")[0])
+      ];
       await updateJob(job,{searchedCities:[...searchedCities],coverageNote:"Searching "+city});
       const discovery =
       await discoverFreeSearchBusinesses({
@@ -556,16 +565,23 @@ const processJob = async (job) => {
         niche: job.niche,
         userId: job.user,
         limit: count,
-        maxSearchRequests,
+        maxSearchRequests: requestCap,
+        queryOffset,
+        excludedDomains,
+        webOnly,
         preferWhatsApp: job.preferWhatsApp === true,
       });
 
     if (!(await isJobActive(job))) return;
 
+      const used = Math.min(requestCap, Math.max(0, Number(discovery.webRequests) || 0));
+      webBudget -= used;
+      webBlocked ||= discovery.webBlocked === true;
+      if (city === job.city) exactOffset += used;
       discoveryPartial ||= discovery.partial || !discovery.success;
       if (discovery.webWarning) discoveryWarnings.push(discovery.webWarning);
       console.log("[Search City Coverage]",{city,candidates:discovery.businesses?.length||0,webCandidates:discovery.webBusinesses||0,requested:count});
-      if (!discovery.success && mode === "exact") throw new Error(discovery.message || "Business discovery failed.");
+      if (!discovery.success && mode === "exact" && !webOnly) throw new Error(discovery.message || "Business discovery failed.");
       return (Array.isArray(discovery.businesses) ? discovery.businesses : [])
         .map(b=>({...b,city,country:job.country}));
     }
@@ -830,6 +846,15 @@ const processJob = async (job) => {
     if (inspected<budget && !(await inspectStage(exact,budget-inspected))) return;
     if (!(await isJobActive(job))) return;
 
+    while (inspected < budget && webBudget > 0 && !webBlocked && exactOffset < 6) {
+      const before = webBudget;
+      const extra = await discoverCity(job.city, budget-inspected, Math.min(2,webBudget), true);
+
+      if (!extra || !(await isJobActive(job))) return;
+      if (!(await inspectStage(extra,budget-inspected))) return;
+      if (before === webBudget) break;
+    }
+
     // Mark search as partial when some
     // candidates could not be accepted
     const finalStatus =
@@ -841,7 +866,7 @@ const processJob = async (job) => {
 
     const completed = await updateJob(job, {
       status: finalStatus,
-      coverageNote: [coverageNote,...new Set(discoveryWarnings),inspected<budget ? "Available candidate inspections: "+inspected+" of "+budget+" maximum." : ""].filter(Boolean).join(" "),
+      coverageNote: [coverageNote,"Web queries: "+(6-webBudget)+" of 6 maximum.",...new Set(discoveryWarnings),inspected<budget ? "Available candidate inspections: "+inspected+" of "+budget+" maximum." : ""].filter(Boolean).join(" "),
       searchedCities,
 
       progress: 100,
