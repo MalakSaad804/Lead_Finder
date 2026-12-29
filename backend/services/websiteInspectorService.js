@@ -1,7 +1,7 @@
 const http = require("node:http");
 const https = require("node:https");
 const { parseRobots, canFetch } = require("./robotsPolicy");
-const { analyzePage, summarizeEvidence } = require("./websiteEvidenceService");
+const { analyzePage, summarizeEvidence, enrichOperationClaims } = require("./websiteEvidenceService");
 const { qualifyLead } = require("./leadQualificationService");
 const publicContacts = require("./publicContactExtras");
 
@@ -175,21 +175,83 @@ function createInspector(fetch = fetchRaw, options = {}) {
       const home = await readPage(input);
       if (!home) throw new Error("Website page unavailable.");
       pages.push(home);
-      // One hop only, linked contact/about/support pages, never guessed URLs or arbitrary crawling.
-      const targets = home.candidatePages.filter(url => !visited.has(url));
-      const plan = targets.slice(0, MAX_PAGES - 1);
-      for (const target of plan) {
-        if (halted || clock() >= deadline || requests >= MAX_REQUESTS) {
-          skipped.push({ url: target, reason: "Inspection budget or access limit reached." });
-          continue;
+      // At most two hops: linked contact, help and FAQ pages only.
+      const queue = [];
+      const queued = new Set();
+
+      const priority = url =>
+        /faq|support|help|contact|customer[-_]?care/i.test(
+          new URL(url).pathname
+        ) ? 1 : 0;
+
+      function addTargets(urls, depth) {
+        for (const url of urls) {
+          if (
+            visited.has(url) ||
+            queued.has(url) ||
+            canonicalHost(url) !== host
+          ) continue;
+
+          queued.add(url);
+          queue.push({ url, depth });
         }
+
+        queue.sort((a,b) =>
+          priority(b.url) - priority(a.url) ||
+          a.depth - b.depth
+        );
+      }
+
+      addTargets(home.candidatePages, 1);
+
+      let attempted = 0;
+
+      while (
+        queue.length &&
+        attempted < MAX_PAGES - 1
+      ) {
+        if (
+          halted ||
+          clock() >= deadline ||
+          requests >= MAX_REQUESTS
+        ) break;
+
+        const { url: target, depth } = queue.shift();
+
+        if (visited.has(target)) continue;
+
+        attempted++;
+
         try {
           const page = await readPage(target);
-          if (page) pages.push(page);
-        } catch (error) { skipped.push({ url: target, reason: error.message }); }
+
+          if (page) {
+            pages.push(page);
+
+            if (depth === 1) {
+              addTargets(page.candidatePages, 2);
+            }
+          }
+        } catch (error) {
+          skipped.push({
+            url: target,
+            reason: error.message
+          });
+        }
       }
-      const complete = !halted && skipped.length === 0 && targets.length <= plan.length;
-      const evidence = publicContacts.merge(summarizeEvidence(pages, complete), pages);
+
+      const complete =
+        !halted &&
+        skipped.length === 0 &&
+        queue.every(x => visited.has(x.url));
+
+      const evidence = enrichOperationClaims(
+        publicContacts.merge(
+          summarizeEvidence(pages, complete),
+          pages
+        ),
+        pages
+      );
       const qualification = qualifyLead({
         business: { website: home.url }, inspection: { success: true, ...evidence },
       });

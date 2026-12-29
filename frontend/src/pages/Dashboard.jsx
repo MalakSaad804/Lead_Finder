@@ -387,7 +387,7 @@ function Dashboard() {
   return (
     <div className="lf-dashboard">
       <div className="lf-welcome">
-        <div><h1>Welcome, {user?.name?.split(" ")[0] || "Guest"}</h1></div>
+        <div><h1 id="lf-dashboard-welcome-title">Welcome, {user?.name?.split(" ")[0] || "Guest"}</h1></div>
         <div className="lf-toolbar">
           {isAuthenticated && (
             <button

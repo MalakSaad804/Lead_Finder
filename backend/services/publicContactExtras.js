@@ -1,4 +1,4 @@
-﻿const decode = value => String(value || "")
+const decode = value => String(value || "")
   .replace(/&amp;/gi, "&")
   .replace(/&commat;|&#0*64;|&#x0*40;/gi, "@")
   .replace(/&period;|&#0*46;|&#x0*2e;/gi, ".");
@@ -164,7 +164,7 @@ function merge(evidence, pages) {
     ? evidence.whatsappContacts : [];
 
   const contacts = [...new Map(
-    [...oldContacts, ...newContacts]
+    [...oldContacts, ...newContacts.filter(n => !oldContacts.some(o => o.number === n.number))]
       .filter(x => x?.number)
       .map(x => [x.number, x])
   ).values()];

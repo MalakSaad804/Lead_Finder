@@ -1,3 +1,4 @@
+import LocationSearchBanner from "../Components/LocationSearchBanner";
 import BusinessResultsTable, { BusinessResultRow, getBusinessFields, getWhatsAppOperation, safeWebsite } from "../Components/DashboardResults";
 import { Search as SearchIcon, ChevronDown, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import LeadCountSelector from "../Components/LeadCountSelector";
@@ -1009,6 +1010,8 @@ function Search({ onLeadSaved } = {}) {
         {/* Search Filters */}
         <div className="lf-panel lf-discovery">
 
+          <form onSubmit={handleSubmit}>
+            <LocationSearchBanner country={filters.country} city={selectedCities.length === 1 ? selectedCities[0].name : ""}>
           <div className="lf-section-head">
             <h2>Find businesses</h2>
             <details className="lf-mode">
@@ -1017,7 +1020,8 @@ function Search({ onLeadSaved } = {}) {
             </details>
           </div>
 
-          <form onSubmit={handleSubmit}>
+
+
 
             <div className="lf-search-grid">
 
@@ -1084,6 +1088,8 @@ function Search({ onLeadSaved } = {}) {
 
             </div>
 
+
+
             {/* Cities Loading */}
             {citiesLoading && (
               <p className="mt-3 text-sm text-blue-600">
@@ -1122,6 +1128,8 @@ function Search({ onLeadSaved } = {}) {
                 </select>
               </div>}
             </div>}
+            </LocationSearchBanner>
+
             {freeMode && <section className="lf-filter-panel" aria-label="Lead qualification filters">
               <div className="lf-filter-header">
                 <div><h3><SlidersHorizontal size={16}/> Filters</h3><p className="lf-muted">Applied to discovered results · all selected conditions must match.</p></div>

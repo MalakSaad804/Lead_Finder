@@ -1548,3 +1548,1182 @@ main tbody tr:hover {
   }
 }
 
+
+
+
+/* LF WELCOME PREMIUM V2 */
+
+.lf-dashboard .lf-welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+
+  min-height: 116px;
+  padding: 22px 26px;
+  border-radius: 22px;
+
+  color: #fff;
+  border: 1px solid rgba(143,180,226,.42);
+
+  background:
+    radial-gradient(
+      ellipse at 90% 0%,
+      #456a9f 0%,
+      transparent 48%
+    ),
+    radial-gradient(
+      ellipse at 24% 110%,
+      #17396a 0%,
+      transparent 55%
+    ),
+    linear-gradient(
+      115deg,
+      #071425 0%,
+      #0b1d38 58%,
+      #153966 100%
+    );
+
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.18),
+    inset 0 -3px 0 rgba(4,12,27,.32),
+    0 7px 0 -3px #a8b9d0,
+    0 13px 26px -15px rgba(13,38,77,.58);
+}
+
+/* Premium 3D decorative layers */
+
+.lf-dashboard .lf-welcome::before {
+  content: "";
+  position: absolute;
+
+  inset: auto -55px -150px auto;
+
+  width: 350px;
+  height: 350px;
+
+  border-radius: 50%;
+  border: 1px solid rgba(217,234,255,.2);
+
+  background: transparent;
+
+  box-shadow:
+    0 0 0 19px rgba(180,212,255,.065),
+    0 0 0 45px rgba(180,212,255,.035);
+
+  transform: rotate(-22deg) scaleY(.61);
+
+  animation: none;
+  opacity: 1;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Animated glass shine */
+
+.lf-dashboard .lf-welcome::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  border: 0;
+  border-radius: 0;
+
+  background: linear-gradient(
+    105deg,
+    transparent 34%,
+    rgba(210,232,255,.095) 50%,
+    transparent 66%
+  );
+
+  box-shadow: none;
+  opacity: 1;
+
+  transform: translateX(-130%);
+  animation: lfWelcomeGlint 11s ease-in-out infinite;
+
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lf-dashboard .lf-welcome-copy,
+.lf-dashboard .lf-welcome .lf-toolbar {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.lf-dashboard .lf-welcome-copy {
+  flex: 1 1 280px;
+}
+
+.lf-dashboard .lf-welcome .lf-toolbar {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+/* Bigger 3D welcome heading */
+
+.lf-dashboard .lf-welcome .lf-welcome-title-v2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: .23em;
+  row-gap: 0;
+
+  margin: 0;
+
+  font-size: clamp(31px,3.65vw,46px);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+
+  color: #ffffff;
+}
+
+/* White embossed text */
+
+.lf-dashboard .lf-welcome-title-v2 .lf-welcome-prefix {
+  color: #fff;
+
+  text-shadow:
+    0 1px 0 #b3c8e4,
+    0 2px 0 #6d87ae,
+    0 4px 0 rgba(1,12,31,.38),
+    0 7px 14px rgba(0,0,0,.36);
+}
+
+/* Silver-blue metallic username */
+
+.lf-dashboard .lf-welcome-title-v2 .lf-welcome-name {
+  color: #eaf4ff;
+
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  background: linear-gradient(
+    180deg,
+    #fff 10%,
+    #e0edff 53%,
+    #a7caff 100%
+  );
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  text-shadow: none;
+
+  filter:
+    drop-shadow(0 2px 0 #6487b4)
+    drop-shadow(0 5px 5px rgba(0,10,30,.45));
+}
+
+/* Smooth background animation */
+
+@keyframes lfWelcomeGlint {
+  0%,72% {
+    transform: translateX(-130%);
+  }
+
+  94%,100% {
+    transform: translateX(130%);
+  }
+}
+
+/* Mobile responsive */
+
+@media(max-width:640px) {
+
+  .lf-dashboard .lf-welcome {
+    padding: 19px 17px;
+    border-radius: 18px;
+    min-height: 0;
+    gap: 15px;
+  }
+
+  .lf-dashboard .lf-welcome .lf-welcome-title-v2 {
+    font-size: clamp(27px,7.5vw,36px);
+  }
+
+  .lf-dashboard .lf-welcome .lf-toolbar {
+    width: 100%;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .lf-dashboard .lf-welcome::after {
+    animation: none;
+  }
+}
+
+
+
+/* LF SMALL WELCOME V3 */
+
+.lf-dashboard .lf-welcome .lf-welcome-title-v2 {
+  font-size: clamp(25px,2.65vw,32px);
+  letter-spacing: -.035em;
+  line-height: 1.18;
+}
+
+@media(max-width:640px) {
+  .lf-dashboard .lf-welcome .lf-welcome-title-v2 {
+    font-size: clamp(23px,6.5vw,29px);
+  }
+}
+
+
+
+
+/* LF PROFESSIONAL DASHBOARD V4 */
+
+/* Professional welcome header */
+
+.lf-dashboard > .lf-welcome {
+  min-height:78px;
+  padding:15px 18px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px 18px;
+
+  background:#fff !important;
+  color:#071b49 !important;
+  border:1px solid #dce4ef !important;
+  border-radius:12px !important;
+
+  box-shadow:0 2px 8px rgba(7,27,73,.045) !important;
+
+  animation:none !important;
+  transform:none !important;
+}
+
+/* Remove unnecessary decorative effects */
+
+.lf-dashboard > .lf-welcome::before,
+.lf-dashboard > .lf-welcome::after,
+.lf-dashboard > .lf-overview-metrics > .lf-metric::before,
+.lf-dashboard > .lf-overview-metrics > .lf-metric::after,
+.lf-dashboard > .lf-dashboard-shortcuts::before,
+.lf-dashboard > .lf-dashboard-shortcuts::after {
+  content:none !important;
+  display:none !important;
+}
+
+.lf-dashboard > .lf-welcome .lf-welcome-copy {
+  flex:1 1 210px;
+  min-width:0;
+}
+
+.lf-dashboard > .lf-welcome .lf-welcome-copy h1 {
+  display:block !important;
+  margin:0;
+  font-size:clamp(22px,2.1vw,27px) !important;
+  font-weight:700 !important;
+  line-height:1.2;
+  letter-spacing:-.03em;
+  text-shadow:none !important;
+  color:#071b49 !important;
+}
+
+.lf-dashboard > .lf-welcome .lf-welcome-copy h1 span {
+  background:none !important;
+  -webkit-text-fill-color:currentColor !important;
+  color:inherit !important;
+  text-shadow:none !important;
+  filter:none !important;
+  transform:none !important;
+}
+
+.lf-dashboard > .lf-welcome .lf-welcome-copy p {
+  color:#64748b;
+  font-size:12px;
+  margin:4px 0 0;
+}
+
+/* Professional toolbar */
+
+.lf-dashboard > .lf-welcome > .lf-toolbar {
+  display:flex;
+  flex:0 1 auto;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:7px;
+}
+
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-btn {
+  min-height:36px;
+  padding:8px 12px;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.2;
+  gap:6px;
+
+  border:1px solid #dce4ef !important;
+  border-radius:8px !important;
+  background:#fff !important;
+  color:#132b50 !important;
+
+  box-shadow:none !important;
+  transform:none !important;
+  text-shadow:none !important;
+
+  transition:background-color .18s,border-color .18s;
+}
+
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-btn:not(.lf-primary):hover {
+  background:#f4f7fb !important;
+  border-color:#bac9dd !important;
+}
+
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-primary {
+  background:#071b49 !important;
+  border-color:#071b49 !important;
+  color:#fff !important;
+}
+
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-primary:hover {
+  background:#173764 !important;
+}
+
+/* Compact statistics cards */
+
+.lf-dashboard > .lf-overview-metrics {
+  display:grid !important;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:10px;
+  margin-top:14px;
+}
+
+.lf-dashboard > .lf-overview-metrics > .lf-metric {
+  display:grid !important;
+  grid-template-rows:auto auto minmax(10px,auto);
+  align-content:start;
+  align-items:center;
+  gap:8px;
+
+  min-width:0;
+  min-height:104px;
+  height:auto;
+  padding:12px 13px;
+
+  background:#fff !important;
+  border:1px solid #dce4ef !important;
+  border-radius:11px !important;
+
+  box-shadow:0 2px 6px rgba(7,27,73,.035) !important;
+
+  transform:none !important;
+  animation:none !important;
+  transition:none !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric-top {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric-icon {
+  width:31px;
+  height:31px;
+  border-radius:8px;
+
+  display:grid;
+  place-items:center;
+  flex-shrink:0;
+
+  box-shadow:none !important;
+  border:0 !important;
+  transform:none !important;
+  animation:none !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-icon-navy {
+  background:#edf2fa !important;
+  color:#21447d !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-icon-red {
+  background:#fdf0ee !important;
+  color:#ae443c !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-icon-green {
+  background:#e8f5ee !important;
+  color:#24754e !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric-icon svg {
+  width:17px;
+  height:17px;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric p {
+  margin:0;
+  font-size:11.5px;
+  font-weight:600;
+  line-height:1.3;
+  color:#526179;
+  overflow-wrap:anywhere;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric strong {
+  font-size:28px;
+  line-height:1;
+  font-weight:700;
+  color:#071b49;
+  letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums;
+  text-shadow:none !important;
+  filter:none !important;
+}
+
+/* Minimal progress indicators */
+
+.lf-dashboard .lf-overview-metrics .lf-coverage {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  margin:0;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track {
+  flex:1;
+  height:4px;
+  border-radius:99px;
+  background:#e7edf4 !important;
+  overflow:hidden;
+  box-shadow:none !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track span {
+  display:block;
+  height:100%;
+  border-radius:99px;
+  background:#315687 !important;
+  box-shadow:none !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage small {
+  font-size:10px;
+  line-height:1;
+  font-weight:600;
+  color:#66758c;
+  white-space:nowrap;
+}
+
+/* Professional shortcut navigation */
+
+.lf-dashboard > .lf-dashboard-shortcuts {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:7px;
+  margin-top:12px;
+  padding:8px 10px;
+
+  border:1px solid #dce4ef !important;
+  border-radius:10px !important;
+  background:#fff !important;
+
+  box-shadow:0 2px 6px rgba(7,27,73,.035) !important;
+  animation:none !important;
+  transform:none !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-shortcut {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:34px;
+  padding:7px 10px;
+
+  font-size:12px;
+  font-weight:600;
+  border-radius:7px;
+
+  color:#243b60 !important;
+  background:transparent !important;
+  border:1px solid transparent !important;
+  box-shadow:none !important;
+  transform:none !important;
+  animation:none !important;
+  text-shadow:none !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-shortcut:hover {
+  background:#eef3fa !important;
+  border-color:#dce4ef !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-discover-shortcut {
+  background:#071b49 !important;
+  color:#fff !important;
+  border-color:#071b49 !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-discover-shortcut:hover {
+  background:#173764 !important;
+}
+
+/* Keyboard accessibility */
+
+.lf-dashboard > .lf-welcome .lf-btn:focus-visible,
+.lf-dashboard > .lf-dashboard-shortcuts .lf-shortcut:focus-visible,
+.lf-dashboard > .lf-welcome .lf-import:focus-within {
+  outline:2px solid #86a9e4;
+  outline-offset:2px;
+}
+
+/* Responsive layout */
+
+@media(max-width:1050px) {
+
+  .lf-dashboard > .lf-overview-metrics {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+
+@media(max-width:640px) {
+
+  .lf-dashboard > .lf-overview-metrics {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+
+  .lf-dashboard > .lf-welcome {
+    padding:14px;
+    gap:10px;
+  }
+
+  .lf-dashboard > .lf-welcome > .lf-toolbar {
+    width:100%;
+  }
+
+  .lf-dashboard > .lf-overview-metrics > .lf-metric {
+    padding:11px;
+    min-height:98px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .lf-dashboard > .lf-welcome .lf-btn {
+    transition:none;
+  }
+}
+
+
+
+/* LF CONSISTENT BRAND COLORS */
+
+.lf-dashboard > .lf-welcome {
+  background: #F7FAFF !important;
+  border-color: #D8E3F3 !important;
+}
+
+.lf-dashboard > .lf-overview-metrics > .lf-metric {
+  background: #FFFFFF !important;
+  border-color: #D8E3F3 !important;
+}
+
+.lf-dashboard > .lf-overview-metrics > .lf-metric .lf-metric-icon {
+  background: #EAF0FA !important;
+  color: #071B49 !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric strong {
+  color: #071B49 !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric p {
+  color: #315687 !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track {
+  background: #EAF0FA !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track span {
+  background: #315687 !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts {
+  background: #F7FAFF !important;
+  border-color: #D8E3F3 !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-shortcut {
+  color: #071B49 !important;
+}
+
+.lf-dashboard > .lf-dashboard-shortcuts .lf-discover-shortcut {
+  background: #071B49 !important;
+  color: #FFFFFF !important;
+}
+
+
+/* EXACT BRAND COLOR */
+
+.lf-dashboard .lf-welcome h1,
+.lf-dashboard .lf-overview-metrics .lf-metric p,
+.lf-dashboard .lf-overview-metrics .lf-metric strong,
+.lf-dashboard .lf-overview-metrics .lf-metric .lf-metric-icon {
+  color: #071B49 !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric .lf-metric-icon {
+  background: rgba(7,27,73,.06) !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track span,
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-primary,
+.lf-dashboard > .lf-dashboard-shortcuts .lf-discover-shortcut {
+  background: #071B49 !important;
+}
+
+
+/* EXACT BRAND COLOR */
+
+.lf-dashboard .lf-welcome h1,
+.lf-dashboard .lf-overview-metrics .lf-metric p,
+.lf-dashboard .lf-overview-metrics .lf-metric strong,
+.lf-dashboard .lf-overview-metrics .lf-metric .lf-metric-icon {
+  color: #071B49 !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-metric .lf-metric-icon {
+  background: rgba(7,27,73,.06) !important;
+}
+
+.lf-dashboard .lf-overview-metrics .lf-coverage-track span,
+.lf-dashboard > .lf-welcome > .lf-toolbar .lf-primary,
+.lf-dashboard > .lf-dashboard-shortcuts .lf-discover-shortcut {
+  background: #071B49 !important;
+}
+
+
+
+
+/* LF FINAL NAVY WELCOME HEADING */
+
+#lf-dashboard-welcome-title {
+  display: block !important;
+
+  color: #071B49 !important;
+  -webkit-text-fill-color: #071B49 !important;
+
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+
+  transform: none !important;
+  animation: none !important;
+
+  font-size: clamp(22px,2.2vw,27px) !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -.025em !important;
+
+  margin: 0 !important;
+}
+
+#lf-dashboard-welcome-title::before,
+#lf-dashboard-welcome-title::after {
+  content: none !important;
+  display: none !important;
+}
+
+
+/* PROFESSIONAL NAVBAR BRAND COLOR */
+
+.lf-shell > .lf-sidebar {
+  background: #071B49 !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  border-right: 0 !important;
+  box-shadow: none !important;
+}
+
+.lf-shell > .lf-sidebar::before,
+.lf-shell > .lf-sidebar::after {
+  content: none !important;
+  display: none !important;
+}
+
+.lf-sidebar .lf-brand {
+  color: #FFFFFF !important;
+  text-shadow: none !important;
+  font-weight: 700;
+}
+
+.lf-sidebar .lf-nav-link {
+  background: transparent !important;
+  color: #FFFFFF !important;
+  font-weight: 500;
+  border: 1px solid transparent !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.lf-sidebar .lf-nav-link:hover {
+  background: rgba(255,255,255,.08) !important;
+}
+
+.lf-sidebar .lf-nav-link.lf-nav-active,
+.lf-sidebar .lf-nav-link.lf-nav-active:hover {
+  background: rgba(255,255,255,.14) !important;
+  border-color: rgba(255,255,255,.15) !important;
+  box-shadow: inset 3px 0 0 #FFFFFF !important;
+  color: #FFFFFF !important;
+}
+
+.lf-sidebar .lf-sidebar-bottom {
+  border-top: 1px solid rgba(255,255,255,.15);
+}
+
+.lf-sidebar .lf-user-name strong,
+.lf-sidebar .lf-logout,
+.lf-sidebar .lf-mobile-close {
+  color: #FFFFFF !important;
+}
+
+.lf-sidebar .lf-user-name small {
+  color: #C5D2E9 !important;
+}
+
+.lf-sidebar .lf-avatar {
+  background: rgba(255,255,255,.14) !important;
+  color: #FFFFFF !important;
+}
+
+
+/* FINAL DARK NAVY DASHBOARD THEME */
+
+#root .lf-shell,
+#root .lf-shell > .lf-content,
+#root .lf-shell .lf-main,
+#root .lf-shell .lf-dashboard {
+  background: #071B49 !important;
+  background-image: none !important;
+}
+
+/* Remove old background gradients */
+
+#root .lf-shell::before,
+#root .lf-shell::after,
+#root .lf-content::before,
+#root .lf-content::after,
+#root .lf-main::before,
+#root .lf-main::after,
+#root .lf-dashboard::before,
+#root .lf-dashboard::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Dark navbar */
+
+#root .lf-shell .lf-sidebar {
+  background: #071B49 !important;
+  background-image: none !important;
+  border-right: 1px solid rgba(255,255,255,.15) !important;
+  color: #FFFFFF !important;
+}
+
+#root .lf-shell .lf-sidebar::before,
+#root .lf-shell .lf-sidebar::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Navbar links */
+
+#root .lf-shell .lf-sidebar .lf-brand,
+#root .lf-shell .lf-sidebar .lf-nav-link {
+  color: #FFFFFF !important;
+  background: transparent !important;
+  text-shadow: none !important;
+}
+
+#root .lf-shell .lf-sidebar .lf-nav-link.lf-nav-active {
+  background: rgba(255,255,255,.14) !important;
+  color: #FFFFFF !important;
+}
+
+#root .lf-shell .lf-sidebar .lf-nav-link:hover {
+  background: rgba(255,255,255,.09) !important;
+}
+
+/* Top navigation bar */
+
+#root .lf-shell .lf-topbar {
+  background: #071B49 !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  border-bottom: 1px solid rgba(255,255,255,.15);
+}
+
+#root .lf-shell .lf-topbar > span {
+  color: #FFFFFF !important;
+  border-left-color: #FFFFFF !important;
+}
+
+#root .lf-shell .lf-mobile-menu {
+  color: #FFFFFF !important;
+}
+
+
+/* PREMIUM ANIMATED 3D BACKGROUND */
+
+@property --lf-motion-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 10%;
+}
+
+@property --lf-motion-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 15%;
+}
+
+#root .lf-shell > .lf-content {
+
+  background-color: #071B49 !important;
+
+  background-image:
+
+    radial-gradient(
+      circle at 35% 30%,
+      rgba(130,180,255,.35) 0%,
+      rgba(49,86,135,.26) 24%,
+      transparent 60%
+    ),
+
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 48%,
+      rgba(135,178,240,.15) 49%,
+      transparent 51%,
+      transparent 57%,
+      rgba(135,178,240,.08) 58%,
+      transparent 60%
+    ),
+
+    radial-gradient(
+      circle at 40% 35%,
+      rgba(93,152,238,.28) 0%,
+      rgba(24,66,130,.18) 30%,
+      transparent 65%
+    ),
+
+    linear-gradient(
+      135deg,
+      #071B49 0%,
+      #102D5D 50%,
+      #071B49 100%
+    ) !important;
+
+  background-size:
+    600px 600px,
+    550px 550px,
+    700px 700px,
+    100% 100% !important;
+
+  background-position:
+    var(--lf-motion-x) var(--lf-motion-y),
+    calc(100% - var(--lf-motion-x)) 40%,
+    80% calc(100% - var(--lf-motion-y)),
+    center !important;
+
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+
+  animation: lfPremiumBackground 20s ease-in-out infinite !important;
+}
+
+/* Make background visible behind dashboard panels */
+
+#root .lf-shell .lf-main,
+#root .lf-shell .lf-dashboard {
+  background: transparent !important;
+}
+
+/* Smooth floating motion */
+
+@keyframes lfPremiumBackground {
+
+  0%,100% {
+    --lf-motion-x: 10%;
+    --lf-motion-y: 15%;
+  }
+
+  50% {
+    --lf-motion-x: 85%;
+    --lf-motion-y: 75%;
+  }
+}
+
+/* Mobile responsive */
+
+@media(max-width:640px) {
+
+  #root .lf-shell > .lf-content {
+    background-size:
+      330px 330px,
+      320px 320px,
+      400px 400px,
+      100% 100% !important;
+
+    background-attachment: scroll !important;
+  }
+}
+
+/* Accessibility */
+
+@media(prefers-reduced-motion:reduce) {
+
+  #root .lf-shell > .lf-content {
+    animation: none !important;
+  }
+}
+
+
+
+/* LF LOCATION PHOTO */
+
+.lf-location-banner {
+  position: relative;
+  padding: 17px;
+  border-radius: 15px;
+  background: #071B49;
+  border: 1px solid #284571;
+  box-shadow:
+    0 5px 0 #d5e0ef,
+    0 12px 25px #071b4922;
+  margin-bottom: 15px;
+}
+
+.lf-location-scene {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 75% 15%,
+    #36598a,
+    #071B49 75%
+  );
+}
+
+.lf-location-scene img,
+.lf-location-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lf-location-scene img {
+  object-fit: cover;
+  object-position: center 44%;
+  animation: lf-location-arrival .7s ease-out both;
+}
+
+.lf-location-shade {
+  background:
+    linear-gradient(
+      90deg,
+      #071b49d9 0%,
+      #071b4973 64%,
+      #071b495c 100%
+    ),
+    linear-gradient(
+      0deg,
+      #071b49bd,
+      transparent 65%
+    );
+}
+
+.lf-location-caption {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  color: #fff;
+  text-shadow: 0 2px 6px #071b49;
+}
+
+.lf-location-caption span {
+  display: block;
+  font-size: 10px;
+  color: #e5edff;
+  font-weight: 600;
+}
+
+.lf-location-caption strong {
+  display: block;
+  font-size: clamp(18px, 2.3vw, 25px);
+  line-height: 1.3;
+  font-weight: 750;
+  color: white;
+  overflow-wrap: anywhere;
+}
+
+.lf-location-caption small {
+  background: #071b49b8;
+  color: white;
+  border: 1px solid #ffffff45;
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+.lf-location-banner > .lf-search-grid {
+  position: relative;
+  z-index: auto;
+  margin: 0;
+}
+
+.lf-dashboard .lf-location-banner
+.lf-search-grid > div > label {
+  color: #fff !important;
+  text-shadow: 0 1px 5px #071b49;
+}
+
+.lf-location-credit {
+  position: relative;
+  color: #eef4ff;
+  margin-top: 13px;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lf-location-credit a {
+  color: #fff !important;
+  text-decoration: underline;
+}
+
+@keyframes lf-location-arrival {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 850px) {
+  .lf-location-banner {
+    padding: 13px;
+  }
+
+  .lf-location-caption {
+    margin-bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lf-location-scene img {
+    animation: none;
+  }
+}
+
+
+
+
+
+/* LF TOP SEARCH PHOTO ONLY */
+
+.lf-location-banner {
+  position: relative;
+  isolation: isolate;
+  z-index: 2;
+  padding: 20px;
+  border-radius: 16px;
+  background: #071B49;
+  margin-bottom: 16px;
+}
+
+.lf-location-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+
+.lf-location-scene::before {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  background-image: var(--lf-location-photo, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(20px);
+  opacity: .65;
+}
+
+.lf-location-scene img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.lf-location-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(7,27,73,.78),
+    rgba(7,27,73,.20),
+    rgba(7,27,73,.55)
+  );
+}
+
+.lf-dashboard .lf-discovery .lf-location-banner h2,
+.lf-location-banner .lf-mode summary,
+.lf-location-banner .lf-limit > label {
+  color: white !important;
+}
+
+.lf-location-banner .lf-section-head {
+  position: relative;
+}
+
+.lf-location-banner .lf-search-options {
+  position: relative;
+}
+
+.lf-location-banner .lf-search-grid button[aria-expanded] {
+  background: #ffffff !important;
+}
+
+@media (max-width:850px) {
+  .lf-location-banner {
+    padding: 13px;
+  }
+}

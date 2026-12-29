@@ -1,3 +1,5 @@
+import {useState as useCompactMapState} from "react";
+import {getBusinessFields as getCompactFields,getWhatsAppOperation as getCompactOperation,whatsappOperationLabel as compactOperationLabel} from "./DashboardResults";
 import { MapPin, Phone, Globe, MessageCircle, Bot, Target, ClipboardCheck } from "lucide-react";
 
 import {
@@ -379,376 +381,329 @@ export default function BusinessContactMap({
         : "Partial"
     );
 
+
+
+  const [mapRequested,setMapRequested] = useCompactMapState(false);
+
+  const visible = Boolean(showMap && mapRequested);
+
+  const fields = getCompactFields(place,evidence);
+
+  const operation = getCompactOperation(place,evidence,fields);
+
+  const score = Math.max(0,Math.min(100,Number(place.leadScore)||0));
+
+  const btn = "inline-flex rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-[#071B49] hover:bg-blue-50";
+
+  const source = url => {
+    const href = safeUrl(url);
+
+    return href ? (
+      <a
+        className={btn}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={href}
+      >
+        Source
+      </a>
+    ) : null;
+  };
+
+  function contactSource(value,kind) {
+
+    for (const s of [
+      place,evidence,place.evidence
+    ].filter(Boolean)) {
+
+      const records = kind==="email"
+        ? (Array.isArray(s.businessEmails)
+            ? s.businessEmails : [])
+        : [
+            ...(Array.isArray(s.whatsappContacts)
+              ? s.whatsappContacts : []),
+            ...(Array.isArray(s.contacts)
+              ? s.contacts : [])
+          ];
+
+      const item = records.find(c=>
+        c?.[kind==="email"?"email":"number"]===value &&
+        safeUrl(c.pageUrl)
+      );
+
+      if(item) return item.pageUrl;
+
+      const primary = kind==="email"
+        ? s.email || s.businessEmail
+        : s.whatsappNumber;
+
+      if(primary===value) {
+        const url = kind==="email"
+          ? s.emailSource
+          : s.whatsappEvidenceUrl;
+
+        if(safeUrl(url)) return url;
+      }
+    }
+
+    return null;
+  }
+
+  const row = (key,label,value,actions=null) => (
+
+    <tr key={key}
+      className="border-b border-slate-200 last:border-b-0">
+
+      <th scope="row"
+        className="bg-slate-50 px-2.5 py-1.5 text-left align-top text-xs font-semibold text-[#071B49]">
+        {label}
+      </th>
+
+      <td
+        className="px-2.5 py-1.5 align-top text-xs text-slate-800"
+        style={{overflowWrap:"anywhere"}}>
+        {value}
+      </td>
+
+      <td className="px-2.5 py-1.5 align-top text-xs">
+        <div className="flex flex-wrap gap-1">
+          {actions || "-"}
+        </div>
+      </td>
+
+    </tr>
+  );
+
   return (
-    <div className="min-w-0 space-y-4 text-sm leading-relaxed text-slate-700">
 
-      {showName && (
-        <h3 className="break-words text-xl font-semibold tracking-tight text-[#071B49]">
-          {place.name || "Unavailable"}
-        </h3>
-      )}
+    <div className="min-w-0">
 
-      {/* Business Address */}
-      <Section title="Business Address">
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
 
-        {businessAddresses.length > 0 ? (
-          businessAddresses.map((item, index) => (
-            <div
-              key={`${item.address}-${index}`}
-              className="rounded-xl bg-slate-50/80 p-3"
-            >
-              <p className="break-words font-medium">
-                {item.address}
-              </p>
+        <table
+          aria-label="Business contact and inspection details"
+          className="w-full min-w-[460px] table-fixed border-collapse">
 
-              <SourceLink url={item.pageUrl} />
-            </div>
-          ))
-        ) : (
-          <p>Exact address unavailable</p>
-        )}
+          <colgroup>
+            <col style={{width:"21%"}}/>
+            <col style={{width:"54%"}}/>
+            <col style={{width:"25%"}}/>
+          </colgroup>
 
-        {businessAddresses.length > 1 && (
-          <p className="text-xs">
-            Multiple published addresses found.
-            The correct branch is not verified.
-          </p>
-        )}
+          <thead className="bg-[#071B49] text-white text-left">
+            <tr>
+              <th scope="col" className="px-2.5 py-2 text-xs">Field</th>
+              <th scope="col" className="px-2.5 py-2 text-xs">Information</th>
+              <th scope="col" className="px-2.5 py-2 text-xs">Source / action</th>
+            </tr>
+          </thead>
 
-        <p>
-          {[place.city, place.country]
-            .filter(Boolean)
-            .join(", ")}
-        </p>
+          <tbody>
 
-      </Section>
+            {(typeof showName==="undefined" || showName) &&
+              row("name","Business",place.name || "Unavailable")
+            }
 
-      {/* Business Phone */}
-      <Section title="Business Phone">
+            {row("city","Location",
+              [place.city,place.country].filter(Boolean).join(", ") || "Unavailable"
+            )}
 
-        {businessPhones.length > 0 ? (
-          businessPhones.map((item, index) => {
-            const number = String(
-              item.number || ""
-            );
-
-            const validNumber =
-              /^\+[1-9]\d{7,14}$/.test(number);
-
-            return (
-              <div
-                key={`${number}-${index}`}
-                className="rounded-xl bg-slate-50/80 p-3"
-              >
-                <p className="text-base font-bold text-[#071B49]">
-                  {number}
-                </p>
-
-                {validNumber && (
-                  <a
-                    href={`tel:${number}`}
-                    className="mt-2 inline-block rounded-lg border border-[#071B49] px-3 py-2 font-semibold text-[#071B49]"
-                  >
-                    Call Business
-                  </a>
-                )}
-
-                <SourceLink url={item.pageUrl} />
-
-                <p className="mt-1 text-xs">
-                  Published number. Not independently
-                  verified.
-                </p>
-              </div>
-            );
-          })
-        ) : (
-          <p>Unavailable</p>
-        )}
-
-      </Section>
-
-      {/* Business Website */}
-      <Section title="Business Website">
-
-        {businessWebsite ? (
-          <a
-            href={businessWebsite}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block break-all text-[#071B49] underline"
-          >
-            {businessWebsite}
-          </a>
-        ) : (
-          <p>Unavailable</p>
-        )}
-
-      </Section>
-
-      {/* WhatsApp Contacts */}
-      <Section title="WhatsApp Number">
-
-        {contacts.length > 0 ? (
-          contacts.map((contact, index) => {
-            const number = String(
-              contact.number || ""
-            );
-
-            const validNumber =
-              /^\+[1-9]\d{7,14}$/.test(number);
-
-            return (
-              <div
-                key={`${number}-${index}`}
-                className="space-y-2 rounded-xl bg-slate-50/80 p-3"
-              >
-                <p className="text-lg font-bold text-[#071B49]">
-                  {number}
-                </p>
-
-                {validNumber && (
-                  <a
-                    href={`https://wa.me/${number.slice(1)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block rounded-lg bg-[#071B49] px-4 py-2 font-semibold text-white"
-                  >
-                    Open WhatsApp
-                  </a>
-                )}
-
-                <SourceLink url={contact.pageUrl} />
-
-                <p className="text-xs">
-                  Published contact. Account activity
-                  is not verified.
-                </p>
-              </div>
-            );
-          })
-        ) : (
-          <p>
-            {inspected
-              ? "Not detected on inspected pages"
-              : "Unknown - website not inspected"}
-          </p>
-        )}
-
-      </Section>
-
-      {/* Chatbot Status */}
-      <Section title="Chatbot Status">
-
-        <span className="inline-block rounded-full bg-[#071B49]/5 px-3 py-1 text-xs font-semibold text-[#071B49]">
-          {chatbotStatus}
-        </span>
-
-        {(evidence?.chatbotName ||
-          place.chatbotName) && (
-          <p>
-            <strong>Chatbot: </strong>
-
-            {evidence?.chatbotName ||
-              place.chatbotName}
-          </p>
-        )}
-
-        <p>
-          <strong className="text-[#071B49]">
-            Chat Widget:{" "}
-          </strong>
-
-          {formatWidgetStatus(widgetStatus)}
-        </p>
-
-      </Section>
-
-      {/* Lead Score */}
-      {place.leadScore != null && (
-        <Section title="Lead Score">
-
-          <div className="flex items-center justify-between">
-            <p className="text-xl font-bold text-[#071B49]">
-              {place.leadScore}/100
-            </p>
-
-            <span className="rounded-lg bg-[#071B49] px-3 py-1 font-semibold text-white">
-              {place.leadCategory || "Unknown"}
-            </span>
-          </div>
-
-          <div
-            className="h-2 overflow-hidden rounded-full border border-[#071B49]"
-            role="progressbar"
-            aria-label="Lead score"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={
-              Math.max(
-                0,
-                Math.min(
-                  100,
-                  Number(place.leadScore) || 0
+            {businessAddresses.length
+              ? businessAddresses.map((a,i)=>
+                  row("a"+i,"Address",a.address,source(a.pageUrl))
                 )
+              : row("a","Address","Unavailable")
+            }
+
+            {businessAddresses.length>1 &&
+              row("branches","Branches","Multiple addresses; exact branch not verified.")
+            }
+
+            {businessPhones.length
+              ? businessPhones.map((p,i)=>{
+                  const n=String(p.number||"");
+
+                  return row("p"+i,"Phone",n,
+                    <>
+                      {/^[+][1-9][0-9]{7,14}$/.test(n) &&
+                        <a href={"tel:"+n} className={btn}>Call</a>
+                      }
+                      {source(p.pageUrl)}
+                    </>
+                  );
+                })
+              : row("p","Phone","Unavailable")
+            }
+
+            {fields.emails.length
+              ? fields.emails.map((email,i)=>row(
+                  "e"+i,"Email",
+                  <a href={"mailto:"+email} className="underline font-medium">
+                    {email}
+                  </a>,
+                  source(contactSource(email,"email"))
+                ))
+              : row("e","Email","No public email found")
+            }
+
+            {row("web","Website",
+              businessWebsite
+                ? new URL(businessWebsite).hostname
+                : "Unavailable",
+              businessWebsite &&
+                <a href={businessWebsite}
+                  className={btn}
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Open
+                </a>
+            )}
+
+            {operation.contacts.length
+              ? operation.contacts.map((c,i)=>row(
+                  "wa"+i,
+                  "WhatsApp",
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong>{c.number}</strong>
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold">
+                      {compactOperationLabel(c.type)}
+                    </span>
+                  </span>,
+                  <>
+                    <a
+                      href={"https://wa.me/"+c.number.slice(1)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={btn}>
+                      Open
+                    </a>
+                    {source(contactSource(c.number,"number"))}
+                  </>
+                ))
+              : row("wa","WhatsApp",
+                  fields.whatsapp==="No"
+                    ? "No published number found"
+                    : "Unknown"
+                )
+            }
+
+            {row("bot","Chatbot",
+              chatbotStatus+
+              (evidence?.chatbotName || place.chatbotName
+                ? " - "+(evidence?.chatbotName || place.chatbotName)
+                : "")
+            )}
+
+            {row("widget","Chat widget",formatWidgetStatus(widgetStatus))}
+
+            {place.leadScore!=null && row(
+              "score","Lead score",
+              <div className="flex flex-wrap items-center gap-2">
+
+                <strong>{place.leadScore}/100</strong>
+
+                <span className="rounded bg-[#071B49] px-2 py-0.5 text-white">
+                  {place.leadCategory || "Unknown"}
+                </span>
+
+                <div
+                  role="progressbar"
+                  aria-label="Lead score"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={score}
+                  className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200"
+                >
+                  <div className="h-full bg-[#071B49]"
+                    style={{width:score+"%"}}/>
+                </div>
+
+              </div>
+            )}
+
+            {row("inspection","Inspection",
+              <>
+                <strong>{inspectionStatus}</strong>
+
+                {inspectionError &&
+                  <span className="block text-red-700">
+                    {String(inspectionError)}
+                  </span>
+                }
+              </>,
+              onInspect &&
+                <button type="button"
+                  className={btn} onClick={onInspect}>
+                  {inspected?"Reinspect":"Inspect"}
+                </button>
+            )}
+
+            {inspectedAt &&
+              row("time","Last inspected",new Date(inspectedAt).toLocaleString())
+            }
+
+            {hasCoordinates &&
+              row("coordinates","Coordinates",
+                "Lat: "+latitude+" | Lng: "+longitude,
+                source(place.locationSource)
               )
             }
-          >
-            <div
-              className="h-full rounded-full bg-[#071B49]"
-              style={{
-                width: `${Math.max(
-                  0,
-                  Math.min(
-                    100,
-                    Number(place.leadScore) || 0
-                  )
-                )}%`,
-              }}
-            />
-          </div>
 
-        </Section>
-      )}
+            {row("map","Google Maps",
+              fields.addresses[0] ||
+              [place.city,place.country].filter(Boolean).join(", ") ||
+              locationQuery || "Unavailable",
+              <>
 
-      {/* Inspection Status */}
-      <Section title="Inspection Status">
+                {mapLink &&
+                  <a href={mapLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={btn}>
+                    View map
+                  </a>
+                }
 
-        <span className="inline-block rounded-full bg-[#071B49]/5 px-3 py-1 text-xs font-semibold text-[#071B49]">
-          {inspectionStatus}
-        </span>
+                {embedUrl && onToggleMap &&
+                  <button type="button"
+                    className={btn}
+                    aria-expanded={visible}
+                    onClick={()=>{
+                      const next=!visible;
+                      setMapRequested(next);
+                      if(Boolean(showMap)!==next)onToggleMap();
+                    }}>
+                    {visible?"Hide map":"Show map"}
+                  </button>
+                }
 
-        {inspectionError && (
-          <div className="rounded-lg border border-[#071B49] p-3">
-            <p className="font-bold text-[#071B49]">
-              Inspection Issue
-            </p>
+              </>
+            )}
 
-            <p className="mt-1 break-words">
-              {String(inspectionError)}
-            </p>
-          </div>
-        )}
+          </tbody>
 
-        {inspectedAt && (
-          <p className="text-xs">
-            Last inspected:{" "}
+        </table>
 
-            {new Date(
-              inspectedAt
-            ).toLocaleString()}
-          </p>
-        )}
+      </div>
 
-        {inspected && (
-          <p className="text-xs">
-            Business identity, contact ownership and
-            WhatsApp activity are not independently
-            verified.
-          </p>
-        )}
+      {embedUrl && visible &&
+        <iframe
+          title={"Google Map: "+(place.name||"Business")}
+          src={embedUrl}
+          loading="lazy"
+          width="100%"
+          height="240"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+          className="mt-2 rounded-lg border border-slate-200"
+        />
+      }
 
-        {onInspect && (
-          <button
-            type="button"
-            onClick={onInspect}
-            className="rounded-lg border border-[#071B49] px-4 py-2 font-semibold text-[#071B49]"
-          >
-            {inspected
-              ? "Reinspect Authorized Website"
-              : "Check Authorized Website"}
-          </button>
-        )}
-
-      </Section>
-
-      {/* Google Maps Location */}
-      <Section title="Google Maps Location">
-
-        <p className="break-words">
-          {locationQuery ||
-            "Location unavailable"}
-        </p>
-
-        {hasCoordinates && (
-          <div className="space-y-1 rounded-xl bg-slate-50/80 p-3">
-            <p>
-              <strong>Latitude: </strong>
-              {latitude}
-            </p>
-
-            <p>
-              <strong>Longitude: </strong>
-              {longitude}
-            </p>
-
-            <SourceLink url={place.locationSource} />
-
-            <p className="text-xs">
-              Published coordinates. Not independently
-              verified.
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-
-          {mapLink && (
-            <a
-              href={mapLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-lg bg-[#071B49] px-4 py-2 font-semibold text-white"
-            >
-              View Google Maps
-            </a>
-          )}
-
-          {embedUrl && onToggleMap && (
-            <button
-              type="button"
-              aria-expanded={Boolean(showMap)}
-              onClick={onToggleMap}
-              className="rounded-lg border border-[#071B49] px-4 py-2 font-semibold text-[#071B49]"
-            >
-              {showMap
-                ? "Hide Map"
-                : "Show Map"}
-            </button>
-          )}
-
-        </div>
-
-        {embedUrl && showMap && (
-          <iframe
-            title={`Google Map: ${
-              place.name || "Business"
-            }`}
-            src={embedUrl}
-            loading="lazy"
-            width="100%"
-            height="240"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            className="rounded-lg border border-[#071B49]/20"
-          />
-        )}
-
-        {!embedUrl && mapLink && (
-          <p className="text-xs">
-            View the business location directly
-            in Google Maps.
-          </p>
-        )}
-
-        {mapLink && (
-          <p className="text-xs">
-            Exact business location is not
-            independently verified.
-          </p>
-        )}
-
-      </Section>
+      <p className="mt-2 text-[11px] text-slate-500">
+        Published contact details, identity, WhatsApp operation and
+        map location are not independently verified.
+      </p>
 
     </div>
   );

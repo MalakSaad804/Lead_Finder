@@ -176,7 +176,7 @@ const sameOrChild = (host, base) =>
 
 // Contact page detection
 const contactPattern =
-  /(?:get[\s_-]*in[\s_-]*touch|reach[\s_-]*us|help|contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
+  /(?:get[\s_-]*in[\s_-]*touch|reach[\s_-]*us|help|contact(?:[\s_-]*us)?|about(?:[\s_-]*us)?|support|faq(?:s)?|customer[\s_-]*care|customer[\s_-]*service|Ø§ØªØµÙ„|ØªÙˆØ§ØµÙ„|Ù…Ù†[\s_-]*Ù†Ø­Ù†|Ø§Ù„Ø¯Ø¹Ù…)/i;
 
 
 // WhatsApp operation claims from explicitly published link labels.
@@ -200,6 +200,228 @@ function detectOperationClaim(context) {
       : automated
         ? "automated_claim"
         : "unknown";
+}
+
+
+function operationObservations(html, pageUrl, countryCode) {
+  const results = [];
+
+  const wa = "whats\\s*app";
+
+  const human = "(?:human\\s+(?:agents?|operators?|support|staff|team)|live\\s+(?:agents?|operators?|person|staff|support)|real\\s+(?:people|person|human)|manual\\s+(?:replies|responses|support))";
+
+  const bot = "(?:chatbot|bot|(?:ai|virtual|automated)\\s+(?:assistant|agent|bot|chatbot)|automated\\s+(?:replies|responses|messages|support)|auto[ -]?replies)";
+
+  const channel = wa + "\\s+(?:customer\\s+)?(?:support|helpdesk|chat|messages|replies|responses)";
+
+  const actor = "(?:(?:a|an|our|the)\\s+)?";
+
+  const connection =
+    "\\s+(?:on|via|through|over)\\s+" + wa + "\\b";
+
+  const tiedToSupport = mode => new RegExp(
+    "\\b" + channel +
+    "\\s*(?::|(?:is|are)\\s+(?:(?:handled|answered|managed|staffed|provided|operated|run)\\s+by)?|uses|has|offers)\\s*" +
+    actor + mode + "\\b" +
+    "|\\b(?:chat|speak|talk|connect)\\s+(?:directly\\s+)?(?:with|to)\\s+" +
+    actor + mode + connection +
+    "|\\b(?:receive|get|expect)\\s+" +
+    actor + mode + connection,
+    "i"
+  );
+
+  const manual = tiedToSupport(human);
+  const automated = tiedToSupport(bot);
+
+  const autoExtra = /\b(?:our\s+whats\s*app\s+(?:chatbot|bot|virtual assistant)\s+(?:(?:will|can)\s+)?(?:answers?|helps?|responds?|replies|handles?|assists?|guides?)|(?:chat|talk)\s+(?:with|to)\s+(?:our|the)\s+whats\s*app\s+(?:chatbot|bot|virtual assistant)|whats\s*app\s+(?:support|replies|responses|messages)\s+(?:is|are)\s+(?:fully\s+)?automated)\b/i;
+
+  const manualExtra = /\b(?:our\s+whats\s*app\s+(?:agents?|team|staff)\s+(?:reply|respond|answer)\s+manually|whats\s*app\s+(?:replies|responses|messages)\s+(?:are|is)\s+(?:answered|handled|sent)\s+manually)\b/i;
+
+  const ambiguous = /\b(?:no|not|never|without|instead|rather than|if|could|might|may|would|example|demo|tutorial|template|build|develop|create|sell|implement)\b/i;
+
+  const blocks = html.split(
+    /<\/?(?:address|article|aside|blockquote|div|dl|dt|dd|footer|h[1-6]|header|li|main|nav|p|section|table|td|th|tr|ul|ol|br|hr|summary|details|form)\b[^>]*>/gi
+  );
+
+  for (const block of blocks) {
+    if (results.length >= 30) break;
+
+    if (
+      block.length > 2400 ||
+      !/whats\s*app/i.test(block)
+    ) continue;
+
+    const words = textOnly(block);
+
+    const numbers = new Set(
+      extractPublishedWhatsAppNumbers(
+        words,
+        countryCode
+      )
+    );
+
+    for (const match of block.matchAll(
+      /<(?:a|button)\b([^>]{0,4096})>/gi
+    )) {
+      try {
+        const href =
+          attr(match[1], "href") ||
+          attr(match[1], "data-href") ||
+          attr(match[1], "data-url");
+
+        if (!href) continue;
+
+        const number = extractWhatsAppNumber(
+          new URL(href, pageUrl).href
+        );
+
+        if (number) numbers.add(number);
+      } catch {}
+    }
+
+    if (numbers.size > 1) continue;
+
+    for (const sentence of words.split(/(?<=[.!?])\s+/)) {
+      if (results.length >= 30) break;
+
+      if (
+        sentence.length > 320 ||
+        ambiguous.test(sentence)
+      ) continue;
+
+      const h =
+        manual.test(sentence) ||
+        manualExtra.test(sentence);
+
+      const a =
+        automated.test(sentence) ||
+        autoExtra.test(sentence);
+
+      if (!h && !a) continue;
+
+      if (
+        !numbers.size &&
+        /(?:\+|00)[1-9][\d ().-]{6,}\d/.test(sentence)
+      ) continue;
+
+      results.push({
+        number:
+          numbers.size === 1
+            ? [...numbers][0]
+            : null,
+
+        claim:
+          h && a
+            ? "conflicting_claim"
+            : h
+              ? "manual_claim"
+              : "automated_claim",
+
+        excerpt: sentence,
+        pageUrl
+      });
+    }
+  }
+
+  return results;
+}
+
+function enrichOperationClaims(evidence, pages) {
+  const contacts = evidence.whatsappContacts || [];
+
+  const observations = pages
+    .filter(p => !p.optedOut)
+    .flatMap(p => p.operationObservations || []);
+
+  const distinct = new Set(
+    contacts.map(c => c.number)
+  );
+
+  const updated = contacts.map(contact => {
+    const matches = observations
+      .filter(o =>
+        o.number === contact.number ||
+        (!o.number && distinct.size === 1)
+      )
+      .map(o => ({
+        ...o,
+        association: o.number
+          ? "same_block_number"
+          : "single_discovered_contact"
+      }));
+
+    if (!matches.length) return contact;
+
+    const claims = [
+      ...(contact.operationEvidence || []),
+      ...matches
+    ];
+
+    const kinds = new Set([
+      contact.operationClaim,
+      ...claims.map(c => c.claim)
+    ]);
+
+    const mixed =
+      kinds.has("conflicting_claim") ||
+      (
+        kinds.has("manual_claim") &&
+        kinds.has("automated_claim")
+      );
+
+    const claim = mixed
+      ? "conflicting_claim"
+      : kinds.has("manual_claim")
+        ? "manual_claim"
+        : "automated_claim";
+
+    const unique = [...new Map(
+      claims.map(c => [
+        JSON.stringify([
+          c.claim,
+          c.pageUrl,
+          c.excerpt
+        ]),
+        c
+      ])
+    ).values()];
+
+    const first = [...new Map(
+      unique.map(c => [c.claim, c])
+    ).values()];
+
+    const operationEvidence = [
+      ...new Set([...first, ...unique])
+    ].slice(0, 6);
+
+    const excerpt = !mixed
+      ? operationEvidence.find(c =>
+          c.claim === claim &&
+          c.pageUrl === contact.pageUrl
+        )?.excerpt || null
+      : null;
+
+    return {
+      ...contact,
+      operationClaim: claim,
+      excerpt,
+      operationEvidence
+    };
+  });
+
+  const primary = updated.find(
+    c => c.number === evidence.whatsappNumber
+  );
+
+  return {
+    ...evidence,
+    whatsappContacts: updated,
+    whatsappOperationClaim:
+      primary?.operationClaim || "unknown",
+    whatsappClaimExcerpt:
+      primary?.excerpt || null,
+    whatsappTypeVerified: false
+  };
 }
 
 // Analyze Website Page
@@ -427,6 +649,7 @@ function analyzePage(html, pageUrl, countryCode) {
     ).slice(0, 200),
 
     whatsappContacts: links.slice(0, 20),
+    operationObservations: blocked ? [] : operationObservations(visible, pageUrl, countryCode),
 
     chatWidgets,
 
@@ -563,6 +786,7 @@ function summarizeEvidence(pages, complete) {
 module.exports = {
   analyzePage,
   summarizeEvidence,
+  enrichOperationClaims,
   extractPublishedWhatsAppNumbers,
   decode,
 };
