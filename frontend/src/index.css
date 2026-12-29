@@ -2727,3 +2727,59 @@ main tbody tr:hover {
     padding: 13px;
   }
 }
+
+/* ADMIN DASHBOARD TEXT VISIBILITY */
+
+.lf-main h1 {
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  letter-spacing: -.5px;
+  text-shadow: 0 2px 8px #071B4940;
+}
+
+.lf-main :has(> h1) > p {
+  color: #E2E8F0 !important;
+  font-weight: 500 !important;
+}
+
+.lf-main :has(> h1) > span {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+/* Keep white card headings readable */
+
+.lf-panel h1,
+.lf-metric h1 {
+  color: #071B49 !important;
+  text-shadow: none;
+}
+
+
+/* ADMIN DASHBOARD TEXT VISIBILITY */
+
+.lf-main h1 {
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  letter-spacing: -.5px;
+  text-shadow: 0 2px 8px #071B4940;
+}
+
+.lf-main :has(> h1) > p {
+  color: #E2E8F0 !important;
+  font-weight: 500 !important;
+}
+
+.lf-main :has(> h1) > span {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+/* Keep white card headings readable */
+
+.lf-panel h1,
+.lf-metric h1 {
+  color: #071B49 !important;
+  text-shadow: none;
+}
+
